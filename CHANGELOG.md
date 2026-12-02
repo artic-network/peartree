@@ -1,5 +1,15 @@
 # Change Log
 
+## Unreleased
+
+### Features
+
+- Add tree styles, chosen with a new **Style** control in the Tree panel. The first alternative to the rectangular tree is **McCrone Swooshy** (after JT McCrone's SARS-CoV-2 tree rendering), for time trees with posterior support: poorly supported nodes are merged into filled clade shapes, with tips and nested supported clades drawn inside on fading branches. The support annotation and threshold are adjustable. Supported in SVG and PNG export.
+
+### Internal / maintenance
+
+- Branch drawing now goes through pluggable style modules in `peartree/js/tree-styles/`, sharing one draw list between the canvas renderer and SVG export.
+
 ## v1.3.2
 
 ### Fixes

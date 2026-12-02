@@ -95,6 +95,32 @@ export const SETTINGS_SCHEMA = [
     desc: 'Auto-disable intro/reorder animations when visible tips exceed this value (0 = never).',
   },
   {
+    key: 'treeStyle',
+    label: 'Tree style',
+    group: 'Tree',
+    type: 'select',
+    options: [
+      { value: 'rectangular', label: 'Rectangular' },
+      { value: 'mccrone-swooshy', label: 'McCrone Swooshy' },
+    ],
+    desc: 'How the tree is drawn. "mccrone-swooshy" merges poorly supported nodes into filled clade shapes; it needs a time tree with posterior support and otherwise falls back to rectangular.',
+  },
+  {
+    key: 'treeStyleSupportAnnotation',
+    label: 'Tree style support annotation',
+    group: 'Tree',
+    type: 'text',
+    desc: 'Node annotation holding posterior support, used by the McCrone Swooshy style (empty = "posterior" if present).',
+  },
+  {
+    key: 'treeStyleSupportThreshold',
+    label: 'Tree style support threshold',
+    group: 'Tree',
+    type: 'number',
+    min: 0, max: 1, step: 0.01,
+    desc: 'McCrone Swooshy: internal nodes with support below this value are merged into their nearest supported ancestor.',
+  },
+  {
     key: 'rootStemPct',
     label: 'Root stem length (%)',
     group: 'Tree',

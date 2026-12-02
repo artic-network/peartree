@@ -500,6 +500,9 @@ The **Tree** and **Branches** sections controls the basic visual look of the tre
 |---|---|
 | Calibrate | Specify a date annoation that can be used to calibrate the timescale of the tree. If a date annoation exists when the tree is loaded it will be selected by default. This control will be hidden if there are no date annotations. |
 | Background | The colour of the background canvas of the tree. |
+| Style | How the tree is drawn. **Rectangular** is the standard right-angled tree. **McCrone Swooshy** is available for time trees that carry posterior support values (e.g. BEAST MCC trees): internal nodes with low support are not shown, and each well-supported clade that contains poorly supported structure is drawn as a filled shape with its tips and nested supported clades inside it, on branches that fade towards the clade's node. Collapsing clades, clade highlights and branch-selection mode are unavailable in this style; anything already collapsed or highlighted returns when you switch back to Rectangular. |
+| Support | (McCrone Swooshy only) The node annotation that holds posterior support. `posterior` is chosen automatically if present. |
+| Threshold | (McCrone Swooshy only) Nodes with support below this value are merged into their nearest supported ancestor. Default 0.5. |
 | Root Len | This determines the length of the root branch 'stem' as a percentage of the whole tree from 0% (hidden) to 20% |
 
 ### Branches

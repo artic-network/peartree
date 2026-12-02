@@ -283,6 +283,9 @@ PearTreeEmbed.embed({
     elbowRadius:               '2',       // branch elbow rounding (px)
     rootStubLength:            '10',      // length of the root stub (px)
     rootStemPct:               '1',       // root stem as % of tree age (0–20)
+    treeStyle:                 'rectangular', // 'rectangular' | 'mccrone-swooshy' (time trees with posterior support)
+    treeStyleSupportAnnotation: '',       // node annotation holding posterior support ('' = auto)
+    treeStyleSupportThreshold: '0.5',     // swooshy: nodes below this support are merged into their ancestor
     paddingLeft:               '20',      // canvas padding (px)
     paddingRight:              '20',
     paddingTop:                '20',

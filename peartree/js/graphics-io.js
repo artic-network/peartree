@@ -12,7 +12,7 @@ import {
   traceCladeRightPath,
 } from './clade-highlight-geometry.js';
 import { buildNodeBarPrimitives } from './node-bars-geometry.js';
-import { buildBranchPrimitives } from './branch-geometry.js';
+import { paintSvg, makeSvgPath } from './tree-styles/index.js';
 import { getSequentialPalette,
          DEFAULT_CATEGORICAL_PALETTE, DEFAULT_SEQUENTIAL_PALETTE,
          MISSING_DATA_COLOUR, buildCategoricalColourMap } from '@artic-network/pearcore/palettes.js';
@@ -23,36 +23,6 @@ import { formatDateLabelISO, htmlEsc as esc, overlapsZones } from '@artic-networ
 function svgTextEsc(s) {
   return String(s)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-}
-
-/**
- * @private Build a pseudo-canvas 2D path recorder that emits SVG path data.
- * Mirrors the subset of canvas API used by the clade-outline path helpers.
- * @param {function} fmt  Number-formatting function (e.g. n => n.toFixed(2))
- */
-function makeSvgPath(fmt) {
-  const parts = [];
-  let cx = 0, cy = 0;
-  return {
-    moveTo(x, y)  { parts.push(`M${fmt(x)},${fmt(y)}`); cx = x; cy = y; },
-    lineTo(x, y)  { parts.push(`L${fmt(x)},${fmt(y)}`); cx = x; cy = y; },
-    arcTo(x1, y1, x2, y2, r) {
-      const dx0 = x1 - cx, dy0 = y1 - cy;
-      const d0  = Math.hypot(dx0, dy0);
-      const dx1 = x2 - x1, dy1 = y2 - y1;
-      const d1  = Math.hypot(dx1, dy1);
-      if (!d0 || !d1 || r <= 0) { parts.push(`L${fmt(x1)},${fmt(y1)}`); cx = x1; cy = y1; return; }
-      const ux0 = dx0/d0, uy0 = dy0/d0, ux1 = dx1/d1, uy1 = dy1/d1;
-      const t   = Math.min(r, d0, d1);
-      const tx0 = x1 - ux0*t, ty0 = y1 - uy0*t;
-      const tx1 = x1 + ux1*t, ty1 = y1 + uy1*t;
-      const sweep = (ux0*uy1 - uy0*ux1) > 0 ? 1 : 0;
-      parts.push(`L${fmt(tx0)},${fmt(ty0)} A${r},${r} 0 0 ${sweep} ${fmt(tx1)},${fmt(ty1)}`);
-      cx = tx1; cy = ty1;
-    },
-    closePath() { parts.push('Z'); },
-    get d() { return parts.join(' '); },
-  };
 }
 
 /** @private Resolve SVG font attributes from renderer typeface settings. */
@@ -601,7 +571,7 @@ export function buildGraphicSVG(ctx, fullTree = false, transparent = false) {
 
   // ── Clade highlights (vector, drawn before branches) ─────────────────
   const cladeHighlightParts = [];
-  if (renderer._cladeHighlights?.size && renderer.nodes && nm) {
+  if (renderer._cladeHighlights?.size && renderer.nodes && nm && renderer.activeTreeStyle().capabilities.highlights) {
     const chPad     = renderer.cladeHighlightPadding;
     const chR       = renderer.cladeHighlightRadius;
     const leftModeRaw  = renderer.cladeHighlightLeftEdge;
@@ -956,97 +926,25 @@ export function buildGraphicSVG(ctx, fullTree = false, transparent = false) {
   const tipBgColor  = renderer.tipShapeBgColor || bg;
   const nodeBgColor = renderer.nodeShapeBgColor || bg;
 
-  const rootNode = [...nm.values()].find(n => n.parentId === null);
-  const rootStubLength = rootNode
-    ? ((renderer._viewSubtreeRootId === null)
-        ? (renderer.rootStemPct ?? 0) / 100 * renderer.maxX * sx
-        : renderer.rootStubLength)
-    : 0;
-  const branchGeom = buildBranchPrimitives({
-    horizontalNodes: [...nm.values()].filter(n => {
-      const ny = toSY(n.y);
-      return ny > -MARGIN && ny < ttH + MARGIN;
-    }),
-    verticalNodes: [...nm.values()],
-    nodeMap: nm,
-    toX: toSX,
-    toY: toSY,
-    elbowRadius: renderer.elbowRadius ?? 0,
-    yWorldMin: fullTree ? -Infinity : ((-MARGIN - oy) / sy),
-    yWorldMax: fullTree ? Infinity : ((ttH + MARGIN - oy) / sy),
-    rootNode,
-    rootStubLength,
-  });
-  const hasBranchColourBy = !!(renderer._branchColourBy && renderer._branchColourScale);
-  if (!hasBranchColourBy) {
-    for (const h of branchGeom.horizontals) {
-      branchParts.push(`<line x1="${f(h.x1)}" y1="${f(h.y1)}" x2="${f(h.x2)}" y2="${f(h.y2)}"/>`);
-    }
-    if ((renderer.elbowRadius ?? 0) > 0 && branchGeom.elbows.length) {
-      const bp = makeSvgPath(f);
-      for (const a of branchGeom.elbows) {
-        bp.moveTo(a.moveX, a.moveY);
-        bp.arcTo(a.x1, a.y1, a.x2, a.y2, a.r);
-      }
-      branchParts.push(`<path d="${esc(bp.d)}" fill="none"/>`);
-    }
-    if (branchGeom.rootStub) {
-      branchParts.push(`<line x1="${f(branchGeom.rootStub.x1)}" y1="${f(branchGeom.rootStub.y1)}" x2="${f(branchGeom.rootStub.x2)}" y2="${f(branchGeom.rootStub.y2)}"/>`);
-    }
-    for (const v of branchGeom.verticals) {
-      branchParts.push(`<line x1="${f(v.x1)}" y1="${f(v.y1)}" x2="${f(v.x2)}" y2="${f(v.y2)}"/>`);
-    }
-  } else {
-    branchGroupStroke = null;
-    const key = renderer._branchColourBy;
-    const colourForNode = (node) => {
-      if (!node || !key) return bc;
-      const def = renderer._annotationSchema?.get(key);
-      const tipOnly = def && !def.onNodes && def.onTips && key !== 'user_colour';
-      const value = tipOnly
-        ? renderer._aggregateTipValue(node, key)
-        : renderer._statValue(node, key);
-      return renderer._branchColourForValue(value) ?? bc;
-    };
-
-    const pushLineGroups = (items) => {
-      const groups = new Map();
-      for (const item of items) {
-        const color = colourForNode(item.node) || bc;
-        if (!groups.has(color)) groups.set(color, []);
-        groups.get(color).push(item);
-      }
-      for (const [color, list] of groups) {
-        const lines = list.map(item => `<line x1="${f(item.x1)}" y1="${f(item.y1)}" x2="${f(item.x2)}" y2="${f(item.y2)}"/>`).join('');
-        branchParts.push(`<g stroke="${esc(color)}">${lines}</g>`);
-      }
-    };
-
-    pushLineGroups(branchGeom.horizontals);
-
-    if ((renderer.elbowRadius ?? 0) > 0 && branchGeom.elbows.length) {
-      const elbowGroups = new Map();
-      for (const a of branchGeom.elbows) {
-        const color = colourForNode(a.node) || bc;
-        if (!elbowGroups.has(color)) elbowGroups.set(color, []);
-        elbowGroups.get(color).push(a);
-      }
-      for (const [color, list] of elbowGroups) {
-        const bp = makeSvgPath(f);
-        for (const a of list) {
-          bp.moveTo(a.moveX, a.moveY);
-          bp.arcTo(a.x1, a.y1, a.x2, a.y2, a.r);
-        }
-        branchParts.push(`<path d="${esc(bp.d)}" fill="none" stroke="${esc(color)}"/>`);
-      }
-    }
-
-    if (branchGeom.rootStub) {
-      const rootColor = colourForNode(rootNode);
-      branchParts.push(`<line x1="${f(branchGeom.rootStub.x1)}" y1="${f(branchGeom.rootStub.y1)}" x2="${f(branchGeom.rootStub.x2)}" y2="${f(branchGeom.rootStub.y2)}" stroke="${esc(rootColor)}"/>`);
-    }
-
-    pushLineGroups(branchGeom.verticals);
+  // Branch geometry comes from the active tree style; the same draw lists
+  // drive the canvas renderer.
+  const styleUnderlayParts = [];
+  {
+    const drawList = renderer.buildStyleDrawList({
+      visibleNodes: renderer.nodes.filter(n => {
+        const ny = toSY(n.y);
+        return ny > -MARGIN && ny < ttH + MARGIN;
+      }),
+      toX: toSX,
+      toY: toSY,
+      yWorldMin: fullTree ? -Infinity : ((-MARGIN - oy) / sy),
+      yWorldMax: fullTree ? Infinity : ((ttH + MARGIN - oy) / sy),
+      scaleX: sx,
+    });
+    if (renderer._branchColourBy && renderer._branchColourScale) branchGroupStroke = null;
+    const svgOut = { f, esc, defs, defaultColour: bc };
+    paintSvg(drawList.underlay, { ...svgOut, parts: styleUnderlayParts, idPrefix: 'tsu' });
+    paintSvg(drawList.branches, { ...svgOut, parts: branchParts,        idPrefix: 'tsb' });
   }
 
   // ── Tip-label alignment and shape pre-computation ─────────────────────
@@ -1602,6 +1500,9 @@ export function buildGraphicSVG(ctx, fullTree = false, transparent = false) {
   <g id="Layer-Tree">
     <g id="Tree-CladeHighlights">
       ${cladeHighlightParts.join('\n      ')}
+    </g>
+    <g id="Tree-StyleUnderlay">
+      ${styleUnderlayParts.join('\n      ')}
     </g>
     <g id="Tree-NodeBars">
       ${nodeBarParts.join('\n      ')}

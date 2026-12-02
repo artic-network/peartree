@@ -711,3 +711,7 @@ canvas.grabbing   { cursor: grabbing; }
   border-color: #dc3545;
   box-shadow: 0 0 0 1px rgba(220,53,69,0.35);
 }
+
+/* Palette sections whose feature the active tree style cannot show. */
+.pt-palette-section.pt-section-unavailable > h3 { opacity: 0.45; }
+.pt-palette-section.pt-section-unavailable > :not(h3) { opacity: 0.4; pointer-events: none; }

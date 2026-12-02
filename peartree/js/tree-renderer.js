@@ -2,7 +2,7 @@
 // Canvas renderer
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { computeLayoutFromGraph } from './tree-utils.js';
+import { computeStyledLayout, resolveStyle, paintCanvas } from './tree-styles/index.js';
 import { dateToDecimalYear, isNumericType, TreeCalibration } from './phylograph.js';
 import { getSequentialPalette, getCategoricalPalette, lerpSequential,
          DEFAULT_CATEGORICAL_PALETTE, DEFAULT_SEQUENTIAL_PALETTE,
@@ -18,7 +18,6 @@ import {
   traceCladeRightPath,
 } from './clade-highlight-geometry.js';
 import { buildNodeBarPrimitives } from './node-bars-geometry.js';
-import { buildBranchPrimitives } from './branch-geometry.js';
 
 // Sentinel annotation keys for calendar-date synthetic node/tip labels.
 // peartree.js imports these to populate the label dropdowns.
@@ -611,6 +610,14 @@ export class TreeRenderer {
     this._collapsedCladeFontSize = s.collapsedCladeFontSize != null ? +s.collapsedCladeFontSize : (this._collapsedCladeFontSize ?? 11);
     this._collapsedCladeTypefaceKey   = s.collapsedCladeTypefaceKey   ?? null;  // null = follow main typeface
     this._collapsedCladeTypefaceStyle = s.collapsedCladeTypefaceStyle ?? null;
+
+    // ── Tree style (layout-affecting: caller re-lays out after changing) ──
+    if (s.treeStyle !== undefined)                  this._treeStyle = s.treeStyle || 'rectangular';
+    if (s.treeStyleSupportAnnotation !== undefined) this._treeStyleSupportKey = s.treeStyleSupportAnnotation || '';
+    if (s.treeStyleSupportThreshold !== undefined) {
+      const t = parseFloat(s.treeStyleSupportThreshold);
+      this._treeStyleThreshold = Number.isFinite(t) ? t : 0.5;
+    }
 
     // ── Clade highlights ──────────────────────────────────────────────────
     this.cladeHighlightLeftEdge    = s.cladeHighlightLeftEdge    ?? (this.cladeHighlightLeftEdge    ?? 'atRoot');
@@ -1919,11 +1926,11 @@ export class TreeRenderer {
    * @param {string|null} subtreeRootId
    */
   _computeAndInstallLayout(subtreeRootId) {
-    const { nodes, nodeMap, maxX, maxY } = computeLayoutFromGraph(
+    const { nodes, nodeMap, maxX, maxY } = computeStyledLayout(
       this.graph, subtreeRootId, {
         clampNegativeBranches: this.clampNegativeBranches,
         collapsedCladeHeightN: this._collapsedCladeHeightN,
-      });
+      }, this.treeStyleOptions());
     this.nodes = nodes; this.nodeMap = nodeMap; this.maxX = maxX; this.maxY = maxY;
     this._measureLabels();
     this._updateScaleX(false);
@@ -2688,7 +2695,7 @@ export class TreeRenderer {
     }
 
     // Clade highlight envelopes can extend beyond the tree rectangle.
-    if (this._cladeHighlights?.size) {
+    if (this._cladeHighlights?.size && this.activeTreeStyle().capabilities.highlights) {
       const pad = this.cladeHighlightPadding ?? 0;
       const sw2 = (this.cladeHighlightStrokeWidth ?? 1) / 2;
       const shapeW = (() => {
@@ -3681,7 +3688,16 @@ export class TreeRenderer {
     this._vTips  = _vTips;
     this._vInner = _vInner;
 
+    this._styleDrawList = this.buildStyleDrawList({
+      visibleNodes: _vAll,
+      toX: x => this._wx(x),
+      toY: y => this._wy(y),
+      yWorldMin,
+      yWorldMax,
+    });
+
     this._drawCladeHighlights(yWorldMin, yWorldMax);
+    this._drawStyleUnderlay();
     this._drawNodeBars(yWorldMin, yWorldMax);
     this._drawBranches(yWorldMin, yWorldMax);
     this._drawBranchShapes(yWorldMin, yWorldMax);
@@ -4042,6 +4058,7 @@ export class TreeRenderer {
    */
   _drawCladeHighlights(yWorldMin, yWorldMax) {
     if (!this._cladeHighlights.size || !this.nodes || !this.nodeMap) return;
+    if (!this.activeTreeStyle().capabilities.highlights) return;
 
     const ctx         = this.ctx;
     const pad         = this.cladeHighlightPadding;
@@ -4469,123 +4486,79 @@ export class TreeRenderer {
     }
   }
 
-  /** Draw all branches: horizontal segments, rounded-elbow arcs, root stub, vertical connectors. */
-  _drawBranches(yWorldMin, yWorldMax) {
-    const ctx = this.ctx;
-    const er = this.elbowRadius;
+  // ── Tree style ────────────────────────────────────────────────────────────
+
+  /** Style settings as passed to computeStyledLayout() / resolveStyle(). */
+  treeStyleOptions() {
+    return {
+      styleId:    this._treeStyle,
+      supportKey: this._treeStyleSupportKey,
+      threshold:  this._treeStyleThreshold,
+    };
+  }
+
+  /** The tree style in effect (falls back to rectangular if the tree doesn't qualify). */
+  activeTreeStyle() {
+    return resolveStyle(this.graph, this.treeStyleOptions());
+  }
+
+  /** Colour of a node's branch under the current colour-by setting. */
+  _branchColourForNode(node) {
+    const key = this._branchColourBy;
+    if (!node || !key) return this.branchColor;
+    const def = this._annotationSchema?.get(key);
+    const tipOnly = def && !def.onNodes && def.onTips && key !== 'user_colour';
+    const value = tipOnly ? this._aggregateTipValue(node, key) : this._statValue(node, key);
+    return this._branchColourForValue(value) ?? this.branchColor;
+  }
+
+  /**
+   * Ask the active tree style for its draw lists ({underlay, branches}) in the
+   * given screen space.  Shared by the canvas draw pass and the SVG export.
+   * @param {{visibleNodes:Array, toX:function, toY:function, yWorldMin:number, yWorldMax:number, scaleX?:number}} view
+   */
+  buildStyleDrawList({ visibleNodes, toX, toY, yWorldMin, yWorldMax, scaleX = this.scaleX }) {
     const rootNode = this.nodes?.[0] ?? null;
     const rootStubLength = rootNode
       ? ((this._viewSubtreeRootId === null)
-          ? (this.rootStemPct ?? 0) / 100 * this.maxX * this.scaleX
+          ? (this.rootStemPct ?? 0) / 100 * this.maxX * scaleX
           : this.rootStubLength)
       : 0;
-
-    const geom = buildBranchPrimitives({
-      horizontalNodes: this._vAll,
-      verticalNodes: this.nodes,
+    const hasColourBy = !!(this._branchColourBy && this._branchColourScale);
+    return this.activeTreeStyle().buildDrawList({
+      nodes: this.nodes,
+      visibleNodes,
       nodeMap: this.nodeMap,
-      toX: x => this._wx(x),
-      toY: y => this._wy(y),
-      elbowRadius: er,
+      toX,
+      toY,
+      elbowRadius: this.elbowRadius ?? 0,
       yWorldMin,
       yWorldMax,
       rootNode,
       rootStubLength,
+      colourFor: hasColourBy ? (node => this._branchColourForNode(node)) : null,
     });
+  }
 
+  /** Draw the style's filled layer (e.g. clade shapes), beneath node bars and branches. */
+  _drawStyleUnderlay() {
+    const ops = this._styleDrawList?.underlay;
+    if (!ops?.length) return;
+    const ctx = this.ctx;
+    ctx.save();
+    paintCanvas(ctx, ops, this.branchColor);
+    ctx.restore();
+  }
+
+  /** Draw all branches as described by the active tree style. */
+  _drawBranches() {
+    const ops = this._styleDrawList?.branches;
+    if (!ops?.length) return;
+    const ctx = this.ctx;
     ctx.save();
     ctx.lineWidth = this.branchWidth;
-    ctx.strokeStyle = this.branchColor;
     ctx.lineCap = 'round';
-
-    const hasColourBy = !!(this._branchColourBy && this._branchColourScale);
-    if (!hasColourBy) {
-      ctx.beginPath();
-      for (const h of geom.horizontals) {
-        ctx.moveTo(h.x1, h.y1);
-        ctx.lineTo(h.x2, h.y2);
-      }
-      ctx.stroke();
-
-      if (er > 0) {
-        ctx.beginPath();
-        for (const a of geom.elbows) {
-          ctx.moveTo(a.moveX, a.moveY);
-          ctx.arcTo(a.x1, a.y1, a.x2, a.y2, a.r);
-        }
-        ctx.stroke();
-      }
-
-      if (geom.rootStub) {
-        ctx.beginPath();
-        ctx.moveTo(geom.rootStub.x1, geom.rootStub.y1);
-        ctx.lineTo(geom.rootStub.x2, geom.rootStub.y2);
-        ctx.stroke();
-      }
-
-      ctx.beginPath();
-      for (const v of geom.verticals) {
-        ctx.moveTo(v.x1, v.y1);
-        ctx.lineTo(v.x2, v.y2);
-      }
-      ctx.stroke();
-      ctx.restore();
-      return;
-    }
-
-    const key = this._branchColourBy;
-    const colourForNode = (node) => {
-      if (!node || !key) return this.branchColor;
-      const def = this._annotationSchema?.get(key);
-      const tipOnly = def && !def.onNodes && def.onTips && key !== 'user_colour';
-      const value = tipOnly ? this._aggregateTipValue(node, key) : this._statValue(node, key);
-      return this._branchColourForValue(value) ?? this.branchColor;
-    };
-
-    const strokeGrouped = (items, pathFn) => {
-      const groups = new Map();
-      for (const item of items) {
-        const c = item._color || this.branchColor;
-        if (!groups.has(c)) groups.set(c, []);
-        groups.get(c).push(item);
-      }
-      for (const [color, list] of groups) {
-        ctx.strokeStyle = color;
-        ctx.beginPath();
-        for (const item of list) pathFn(item);
-        ctx.stroke();
-      }
-    };
-
-    const colouredHorizontals = geom.horizontals.map(h => ({ ...h, _color: colourForNode(h.node) }));
-    strokeGrouped(colouredHorizontals, h => {
-      ctx.moveTo(h.x1, h.y1);
-      ctx.lineTo(h.x2, h.y2);
-    });
-
-    if (er > 0) {
-      const colouredElbows = geom.elbows.map(a => ({ ...a, _color: colourForNode(a.node) }));
-      strokeGrouped(colouredElbows, a => {
-        ctx.moveTo(a.moveX, a.moveY);
-        ctx.arcTo(a.x1, a.y1, a.x2, a.y2, a.r);
-      });
-    }
-
-    if (geom.rootStub) {
-      const rootColor = colourForNode(rootNode);
-      ctx.strokeStyle = rootColor;
-      ctx.beginPath();
-      ctx.moveTo(geom.rootStub.x1, geom.rootStub.y1);
-      ctx.lineTo(geom.rootStub.x2, geom.rootStub.y2);
-      ctx.stroke();
-    }
-
-    const colouredVerticals = geom.verticals.map(v => ({ ...v, _color: colourForNode(v.node) }));
-    strokeGrouped(colouredVerticals, v => {
-      ctx.moveTo(v.x1, v.y1);
-      ctx.lineTo(v.x2, v.y2);
-    });
-
+    paintCanvas(ctx, ops, this.branchColor);
     ctx.restore();
   }
 
@@ -6086,8 +6059,10 @@ export class TreeRenderer {
         // The view root's parentId is already null, so the guard is consistent.
         if (node.parentId && id !== lengthScopeId) {
           const parent = this.nodeMap.get(node.parentId);
-          if (parent) totalLength += node.x - parent.x;
+          if (parent) totalLength += node.trueBranchLength ?? (node.x - parent.x);
         }
+        // Branches of nodes a tree style removed from the layout.
+        totalLength += node.hiddenBranchLength ?? 0;
         if (!node.isTip) for (const cid of node.children) stack.push(cid);
       }
     }

@@ -162,7 +162,8 @@ export function computeLayoutFromGraph(graph, subtreeRootId = null, options = {}
   const { nodes: gnodes, root } = graph;
   const { nodeA, nodeB, lenA, lenB } = root;
   const hiddenNodeIds = graph.hiddenNodeIds || new Set();
-  const collapsedCladeIds = graph.collapsedCladeIds || new Map();
+  // ignoreCollapsed: tree styles that cannot draw collapsed clades lay out every tip.
+  const collapsedCladeIds = options.ignoreCollapsed ? new Map() : (graph.collapsedCladeIds || new Map());
   const clampNeg = !!options.clampNegativeBranches;
   // collapsedCladeHeightN: how many tip-row slots each collapsed clade occupies.
   // null/undefined means use the clade's actual tip count.

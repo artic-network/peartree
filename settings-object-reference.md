@@ -193,6 +193,9 @@ Canonical reference for settings keys accepted in the `settings` object (URL `se
 | `tipShapeColor` | CSS colour string | `#ebe8e2` |
 | `tipColourBy` | string or null | `user_colour` |
 | `tipShapeSize` | number (0..30, step 1) | `3` |
+| `treeStyle` | 'rectangular' \| 'mccrone-swooshy' | `rectangular` |
+| `treeStyleSupportAnnotation` | <annotation-key> or '' (auto: `posterior` if present) | `''` |
+| `treeStyleSupportThreshold` | number (0..1, step 0.01) | `0.5` |
 | `typeface` | string | `Monospace` |
 | `typefaceStyle` | 'Regular' \| 'Bold' \| 'Italic' \| 'Bold Italic' | `Regular` |
 
