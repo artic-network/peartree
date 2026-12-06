@@ -911,7 +911,8 @@ export function buildGraphicSVG(ctx, fullTree = false, transparent = false) {
         let drawnCount = 0;
         for (const set of laidOutSets) {
           const countRaw = set.countBy ? renderer._statValue(node, set.countBy) : null;
-          const countValues = Array.isArray(countRaw) ? countRaw : null;
+          const countValues = Array.isArray(countRaw) ? countRaw
+            : (renderer._annotationSchema?.get(set.countBy)?.dataType === 'mutation' ? [countRaw] : null);
           const top = ny - shapeH / 2;
 
           for (let i = 0; i < set.count; i++) {

@@ -205,7 +205,7 @@ export const DEFAULT_SETTINGS = {
   tipLabelShapeExtraColourBys: ['user_colour', 'user_colour', 'user_colour', 'user_colour', 'user_colour', 'user_colour', 'user_colour', 'user_colour', 'user_colour'],
 
   // ── Branch Shapes ────────────────────────────────────────────────────────────────
-  branchShape:             'off',      // 'off' | 'rectangle' | 'ellipse'
+  branchShape:             'off',      // 'off' | 'rectangle' | 'ellipse' | 'mutation-rectangle' | 'mutation-ellipse'
   branchShapeHeightPct:    '50',       // % of tip spacing
   branchShapeWidth:        '1',        // width as a multiple of shape height
   branchShapeAlign:        'center',   // 'center' | 'left' | 'right'

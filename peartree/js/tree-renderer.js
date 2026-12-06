@@ -10,6 +10,15 @@ import { getSequentialPalette, getCategoricalPalette, lerpSequential,
 import { formatNumericAnnotationValue } from '@artic-network/pearcore/utils.js';
 import { isDiscreteAnnotationType, isContinuousAnnotationType } from '@artic-network/pearcore/annotation-utils.js';
 import { buildFont, TYPEFACES } from '@artic-network/pearcore/typefaces.js';
+
+/**
+ * The Branch Shape setting can be 'mutation-rectangle' / 'mutation-ellipse':
+ * a UI mode that ties the shape count and colour to a mutation annotation.
+ * The renderer only needs the underlying shape.
+ */
+function _baseBranchShape(shape) {
+  return typeof shape === 'string' ? shape.replace(/^mutation-/, '') : shape;
+}
 import { CircleShapeRenderer }  from './shape-renderer.js';
 import { AnnotationLabelRenderer } from './label-renderer.js';
 import {
@@ -431,7 +440,7 @@ export class TreeRenderer {
     }
 
     // ── Branch shapes ───────────────────────────────────────────────────────
-    this._branchShape          = s.branchShape          ?? 'off';
+    this._branchShape          = _baseBranchShape(s.branchShape ?? 'off');
     this._branchShapeHeightPct = +(s.branchShapeHeightPct ?? 50);
     this._branchShapeWidth     = +(s.branchShapeWidth     ?? 1);
     this._branchShapeAlign     = s.branchShapeAlign     ?? 'center';
@@ -451,7 +460,7 @@ export class TreeRenderer {
 
     this._branchShapesExtra = Array(3).fill('off');
     if (Array.isArray(s.branchShapesExtra)) {
-      s.branchShapesExtra.forEach((v, i) => { if (i < 3) this._branchShapesExtra[i] = v ?? 'off'; });
+      s.branchShapesExtra.forEach((v, i) => { if (i < 3) this._branchShapesExtra[i] = _baseBranchShape(v ?? 'off'); });
     }
     this._branchShapesExtraColors = Array(3).fill('#aaaaaa');
     if (Array.isArray(s.branchShapesExtraColors)) {
@@ -1910,6 +1919,10 @@ export class TreeRenderer {
     if (!countKey) return 1;
     const raw = this._statValue(node, countKey);
     if (Array.isArray(raw)) return Math.max(0, raw.length);
+    // A single-valued mutation annotation gives one shape where it is present.
+    if (this._annotationSchema?.get(countKey)?.dataType === 'mutation') {
+      return (raw != null && raw !== '' && raw !== '?') ? 1 : 0;
+    }
     const n = Number.isFinite(raw) ? raw : Number(raw);
     if (!Number.isFinite(n)) return 0;
     return Math.max(0, Math.min(99, Math.round(n)));
@@ -4022,7 +4035,8 @@ export class TreeRenderer {
       let drawnCount = 0;
       for (const set of laidOutSets) {
         const countRaw = set.countBy ? this._statValue(node, set.countBy) : null;
-        const countValues = Array.isArray(countRaw) ? countRaw : null;
+        const countValues = Array.isArray(countRaw) ? countRaw
+          : (this._annotationSchema?.get(set.countBy)?.dataType === 'mutation' ? [countRaw] : null);
 
         for (let i = 0; i < set.count; i++) {
           const x = cursorX + drawnCount * (shapeW + spacing);

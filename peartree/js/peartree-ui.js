@@ -1041,6 +1041,17 @@ function _sectionBranchShapes() {
         items: [
           {
             type: 'row',
+            kind: 'select',
+            id: 'branch-shape-mutation',
+            rowId: 'branch-shape-mutation-row',
+            rowStyle: 'display:none',
+            title: 'Mutation annotation to draw: one shape per mutation on each branch',
+            label: 'Mutations',
+            labelIcon: 'bi bi-shuffle form-label-sm',
+            options: [],
+          },
+          {
+            type: 'row',
             kind: 'range',
             id: 'branch-shape-height-slider',
             min: 1,
@@ -1176,6 +1187,17 @@ function _sectionBranchShapes() {
             id: `branch-shape-${n}-detail`,
             className: 'pt-detail pt-sub-controls',
             items: [
+              {
+                type: 'row',
+                kind: 'select',
+                id: `branch-shape-${n}-mutation`,
+                rowId: `branch-shape-${n}-mutation-row`,
+                rowStyle: 'display:none',
+                title: `Mutation annotation to draw in branch shape group ${n}: one shape per mutation on each branch`,
+                label: 'Mutations',
+                labelIcon: 'bi bi-shuffle form-label-sm',
+                options: [],
+              },
               {
                 type: 'row',
                 kind: 'color',

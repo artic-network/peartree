@@ -670,7 +670,7 @@ Branch Shapes add rectangles or ellipses along branches. Use them to show per-br
 
 | Control | Effect |
 |---|---|
-| Shape | *Off* / *Rectangle* / *Ellipse* |
+| Shape | *Off* / *Rectangle* / *Ellipse*, plus *Mutations (Rectangle)* / *Mutations (Ellipse)* when the tree has mutation annotations |
 | Filter | Apply a saved named filter so only matching branches get shapes |
 | Height | Shape height as a percentage of branch length |
 | Width | Shape width as a multiple of its height |
@@ -685,8 +685,19 @@ Branch Shapes add rectangles or ellipses along branches. Use them to show per-br
 
 Set **Colour by** to an annotation such as `country`, or use **No.** with an integer field to draw multiple shapes per branch. For example, a lineage-specific annotation can colour the branch markers, while an event count can be mapped to **No.** to repeat the shape several times on the same branch.
 
+#### Mutation shapes
+
+When the tree has one or more [mutation annotations](#mutation-annotations), the **Shape** list gains two more options: *Mutations (Rectangle)* and *Mutations (Ellipse)*. Choosing either draws one shape for each mutation on a branch, and changes the controls below:
+
+| Control | Effect |
+|---|---|
+| Mutations | The mutation annotation to draw. Appears at the top of the controls, and replaces **No.** |
+| Colour by | Moves up to sit under **Mutations**, and offers only *Theme* (the fixed **Colour**), *User Colour*, or the chosen mutation annotation. Choosing a mutation annotation sets this to that annotation, so each distinct mutation gets its own colour |
+
+The remaining controls work as before. Hover over a shape to see which mutation it represents.
+
 {% tip %}
-Shape rows 2–4 can be enabled to show several branch annotations at once.
+Shape rows 2–4 can be enabled to show several branch annotations at once. Each row can be a mutation shape for another mutation annotation, or an ordinary shape for any other annotation.
 {% endtip %}
 
 ### Node Bars

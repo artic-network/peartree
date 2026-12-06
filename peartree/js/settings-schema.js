@@ -291,8 +291,10 @@ export const SETTINGS_SCHEMA = [
       { value: 'off',       label: 'Off (default)' },
       { value: 'rectangle', label: 'Rectangle' },
       { value: 'ellipse',   label: 'Ellipse' },
+      { value: 'mutation-rectangle', label: 'Mutations (Rectangle)' },
+      { value: 'mutation-ellipse',   label: 'Mutations (Ellipse)' },
     ],
-    desc: 'Shape type to draw on branches. Shapes can represent metadata values or counts.',
+    desc: 'Shape type to draw on branches. Shapes can represent metadata values or counts. The Mutations options draw one shape per mutation of the mutation annotation named in branchShapeCountBy.',
   },
   {
     key: 'branchShapeHeightPct',

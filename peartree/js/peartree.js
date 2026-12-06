@@ -923,6 +923,150 @@ async function _initCore(root = document) {
     row.style.display = (annotKey && annotKey !== 'user_colour') ? '' : 'none';
   }
 
+  // ── Mutation branch shapes ────────────────────────────────────────────────
+  // 'Mutations (Rectangle)' and 'Mutations (Ellipse)' are Branch Shape options
+  // offered when the tree has mutation annotations.  In that mode a Mutations
+  // selector replaces 'No.': it picks the mutation annotation, which is used as
+  // the shape count (one shape per mutation) and, by default, the colour.
+
+  const _MUTATION_SHAPES = [
+    { value: 'mutation-rectangle', label: 'Mutations (Rectangle)' },
+    { value: 'mutation-ellipse',   label: 'Mutations (Ellipse)' },
+  ];
+  const _isMutationShape = v => typeof v === 'string' && v.startsWith('mutation-');
+
+  /** Add or remove the two Mutations options of a Branch Shape selector. */
+  function _setMutationShapeOptions(sel, present) {
+    if (!sel) return;
+    for (const { value, label } of _MUTATION_SHAPES) {
+      const existing = [...sel.options].find(o => o.value === value);
+      if (present && !existing) {
+        const opt = document.createElement('option');
+        opt.value = value; opt.textContent = label;
+        sel.appendChild(opt);
+      } else if (!present && existing) {
+        existing.remove();
+      }
+    }
+  }
+
+  /** Set a Branch Shape selector, adding the Mutations options if the value needs them. */
+  function _setBranchShapeValue(sel, value) {
+    if (_isMutationShape(value)) _setMutationShapeOptions(sel, true);
+    sel.value = value;
+  }
+
+  /** The controls of branch shape set j (0 = first shape, 1–3 = Shape 2–4). */
+  function _branchShapeSetEls(j) {
+    const n = j + 1;
+    return j === 0
+      ? { shape: branchShapeEl, color: branchShapeColorEl, colourBy: branchShapeColourByEl,
+          countBy: branchShapeCountByEl, configureRow: branchShapeConfigureRow,
+          mutation: $('branch-shape-mutation'), mutationRow: $('branch-shape-mutation-row') }
+      : { shape: branchShapeExtraEls[j - 1], color: branchShapeExtraColors[j - 1],
+          colourBy: branchShapeExtraColourBys[j - 1], countBy: branchShapeExtraCountBys[j - 1],
+          configureRow: branchShapeExtraConfigureRows[j - 1],
+          mutation: $(`branch-shape-${n}-mutation`), mutationRow: $(`branch-shape-${n}-mutation-row`) };
+  }
+
+  /**
+   * Bring the Branch Shapes controls into line with the schema and with each
+   * set's shape mode.  Call after the colour-by / count-by selectors have been
+   * (re)populated.  `adopt` is the index of a set whose shape or mutation
+   * annotation the user has just chosen: its colour-by is set to that annotation.
+   */
+  function _syncMutationShapeUI(schema, { adopt = null } = {}) {
+    const keys = [];
+    for (const [name, def] of schema ?? []) {
+      if (def.groupMember) continue;
+      if (getEffectiveAnnotationType(def) === 'mutation') keys.push(name);
+    }
+    const hasMut = keys.length > 0;
+
+    for (let j = 0; j < 4; j++) {
+      const el = _branchShapeSetEls(j);
+      if (!el.shape || !el.mutation) continue;
+
+      // A saved mutation shape cannot apply to a tree with no mutation annotations.
+      if (_isMutationShape(el.shape.value) && !hasMut && schema && schema.size > 0) el.shape.value = 'off';
+      const mode = _isMutationShape(el.shape.value);
+      _setMutationShapeOptions(el.shape, hasMut || mode);
+
+      const colourRow = el.colourBy?.closest('.pt-palette-row');
+      const colorRow  = el.color?.closest('.pt-palette-row');
+      const countRow  = el.countBy?.closest('.pt-palette-row');
+      if (el.mutationRow) el.mutationRow.style.display = mode ? '' : 'none';
+      if (countRow) countRow.style.display = mode ? 'none' : '';
+
+      // 'Colour by' sits directly under the Mutations selector in mutation
+      // mode, and in its usual place under 'Colour' otherwise.
+      const anchor = mode ? el.mutationRow : colorRow;
+      if (anchor && colourRow) {
+        anchor.after(colourRow);
+        if (el.configureRow) colourRow.after(el.configureRow);
+      }
+
+      const prevKey = el.mutation.value;
+      while (el.mutation.options.length > 0) el.mutation.remove(0);
+      for (const k of keys) {
+        const opt = document.createElement('option');
+        opt.value = k; opt.textContent = schema.get(k).label ?? k;
+        el.mutation.appendChild(opt);
+      }
+      el.mutation.disabled = !hasMut;
+
+      if (mode && hasMut) {
+        // On an explicit choice the Mutations selector leads; otherwise it
+        // follows the (saved) count-by annotation.
+        const key = (adopt === j && keys.includes(prevKey)) ? prevKey
+                  : keys.includes(el.countBy.value)         ? el.countBy.value
+                  : keys.includes(prevKey)                   ? prevKey
+                  : keys[0];
+        el.mutation.value = key;
+        if (![...el.countBy.options].some(o => o.value === key)) {
+          const opt = document.createElement('option');
+          opt.value = key; opt.textContent = schema.get(key).label ?? key;
+          el.countBy.appendChild(opt);
+        }
+        el.countBy.value = key;
+
+        // Colour by: Theme, User Colour, or the chosen mutation annotation.
+        const wasColour = el.colourBy.value;
+        while (el.colourBy.options.length > 2) el.colourBy.remove(2);
+        const opt = document.createElement('option');
+        opt.value = key; opt.textContent = schema.get(key).label ?? key;
+        el.colourBy.appendChild(opt);
+        el.colourBy.value = (adopt !== j && (wasColour === '' || wasColour === 'user_colour')) ? wasColour : key;
+      }
+      _updateConfigureBtn(el.configureRow, el.colourBy?.value ?? '');
+    }
+  }
+
+  /**
+   * Respond to a change of Branch Shape selector j, or (fromMutationSelect) of
+   * its Mutations selector.
+   */
+  function _onBranchShapeModeChange(j, { fromMutationSelect = false } = {}) {
+    const schema = graph?.annotationSchema ?? renderer?._annotationSchema ?? null;
+    if (!schema) return;
+    const el = _branchShapeSetEls(j);
+    const mode = _isMutationShape(el.shape?.value);
+    // The count-by annotation is what is stored, so a choice in the Mutations
+    // selector is written there before the selectors are rebuilt.
+    if (mode && fromMutationSelect && el.mutation?.value) {
+      if (![...el.countBy.options].some(o => o.value === el.mutation.value)) {
+        const opt = document.createElement('option');
+        opt.value = opt.textContent = el.mutation.value;
+        el.countBy.appendChild(opt);
+      }
+      el.countBy.value = el.mutation.value;
+    }
+    // Repopulate the full colour-by lists (a set leaving mutation mode gets its
+    // unrestricted list back), then apply the new mode.
+    _refreshAnnotationUIs(schema, { autoSelectDate: false });
+    if (mode) _syncMutationShapeUI(schema, { adopt: j });
+  }
+
   /** Open the annotation colour-config modal for the given annotation key. */
   function openAnnotConfig(key) {
     if (!key || key === 'user_colour') return;
@@ -1554,7 +1698,7 @@ async function _initCore(root = document) {
     if (Array.isArray(s.tipLabelShapeExtraColourBys)) {
       s.tipLabelShapeExtraColourBys.forEach((v, i) => { if (tipLabelShapeExtraColourBys[i]) tipLabelShapeExtraColourBys[i].value = v; });
     }
-    if (branchShapeEl && s.branchShape) branchShapeEl.value = s.branchShape;
+    if (branchShapeEl && s.branchShape) _setBranchShapeValue(branchShapeEl, s.branchShape);
     if (branchShapeHeightSlider && s.branchShapeHeightPct != null) {
       branchShapeHeightSlider.value = s.branchShapeHeightPct;
       $('branch-shape-height-value').textContent = s.branchShapeHeightPct;
@@ -1577,7 +1721,7 @@ async function _initCore(root = document) {
     }
     if (branchShapeHaloColorEl && s.branchShapeHaloColor) branchShapeHaloColorEl.value = s.branchShapeHaloColor;
     if (Array.isArray(s.branchShapesExtra)) {
-      s.branchShapesExtra.forEach((v, i) => { if (branchShapeExtraEls[i]) branchShapeExtraEls[i].value = v; });
+      s.branchShapesExtra.forEach((v, i) => { if (branchShapeExtraEls[i]) _setBranchShapeValue(branchShapeExtraEls[i], v); });
     }
     if (Array.isArray(s.branchShapesExtraColors)) {
       s.branchShapesExtraColors.forEach((v, i) => { if (branchShapeExtraColors[i] && v) branchShapeExtraColors[i].value = v; });
@@ -1992,6 +2136,9 @@ async function _initCore(root = document) {
       _applyAxisTypeface();
       renderer.setMode('nodes');
       renderer.setNodeLabelAnnotation(null);
+      // Branch shapes are back to 'off': leave mutation mode and restore the
+      // full colour-by lists.
+      if (graph?.annotationSchema) _refreshAnnotationUIs(graph.annotationSchema, { autoSelectDate: false });
       // Push all DOM state (including shape = 'off') to the renderer in one pass.
       renderer.setSettings(_buildRendererSettings());
       applyLegend();
@@ -2798,7 +2945,7 @@ async function _initCore(root = document) {
     tipLabelShapeSizeSlider.value = _saved.tipLabelShapeSize;
     $('tip-label-shape-size-value').textContent = _saved.tipLabelShapeSize;
   }
-  if (branchShapeEl && _saved.branchShape) branchShapeEl.value = _saved.branchShape;
+  if (branchShapeEl && _saved.branchShape) _setBranchShapeValue(branchShapeEl, _saved.branchShape);
   if (branchShapeHeightSlider && _saved.branchShapeHeightPct != null) {
     branchShapeHeightSlider.value = _saved.branchShapeHeightPct;
     $('branch-shape-height-value').textContent = _saved.branchShapeHeightPct;
@@ -2819,7 +2966,7 @@ async function _initCore(root = document) {
   }
   if (branchShapeHaloColorEl && _saved.branchShapeHaloColor) branchShapeHaloColorEl.value = _saved.branchShapeHaloColor;
   if (Array.isArray(_saved.branchShapesExtra)) {
-    _saved.branchShapesExtra.forEach((v, i) => { if (branchShapeExtraEls[i]) branchShapeExtraEls[i].value = v; });
+    _saved.branchShapesExtra.forEach((v, i) => { if (branchShapeExtraEls[i]) _setBranchShapeValue(branchShapeExtraEls[i], v); });
   }
   if (Array.isArray(_saved.branchShapesExtraColors)) {
     _saved.branchShapesExtraColors.forEach((v, i) => { if (branchShapeExtraColors[i] && v) branchShapeExtraColors[i].value = v; });
@@ -4512,7 +4659,7 @@ async function _initCore(root = document) {
         if (name === 'user_colour') continue;
         if (def.groupMember) continue;
         const isDiscreteList = def.dataType === 'list' && isDiscreteAnnotationType(def);
-        if (def.dataType !== 'integer' && !isDiscreteList) continue;
+        if (def.dataType !== 'integer' && def.dataType !== 'mutation' && !isDiscreteList) continue;
         if (filter === 'tips' && !def.onTips) continue;
         if (filter === 'nodes' && !def.onNodes) continue;
         const lo = Number.isFinite(def.observedMin) ? def.observedMin : (Number.isFinite(def.min) ? def.min : null);
@@ -4649,8 +4796,7 @@ async function _initCore(root = document) {
     for (let i = 0; i < EXTRA_SHAPE_COUNT; i++) {
       _updateConfigureBtn(tipLabelShapeExtraConfigureRows[i], tipLabelShapeExtraColourBys[i].value);
     }
-    _updateConfigureBtn(branchShapeConfigureRow, branchShapeColourByEl?.value ?? '');
-    branchShapeExtraConfigureRows.forEach((row, i) => _updateConfigureBtn(row, branchShapeExtraColourBys[i]?.value ?? ''));
+    _syncMutationShapeUI(schema);
     _updateConfigureBtn(cladeHighlightConfigureRow, cladeHighlightColourByEl?.value ?? '');
     _updateConfigureBtn(collapsedCladeConfigureRow, collapsedCladeColourByEl?.value ?? '');
     if (nodeLabelColourBy)   _updateConfigureBtn(nodeLabelConfigureRow,   nodeLabelColourBy.value);
@@ -5041,7 +5187,7 @@ async function _initCore(root = document) {
           if (name === 'user_colour') continue;
           if (def.groupMember) continue;
           const isDiscreteList = def.dataType === 'list' && isDiscreteAnnotationType(def);
-          if (def.dataType !== 'integer' && !isDiscreteList) continue;
+          if (def.dataType !== 'integer' && def.dataType !== 'mutation' && !isDiscreteList) continue;
           if (filter === 'tips' && !def.onTips) continue;
           if (filter === 'nodes' && !def.onNodes) continue;
           const lo = Number.isFinite(def.observedMin) ? def.observedMin : (Number.isFinite(def.min) ? def.min : null);
@@ -5269,6 +5415,7 @@ async function _initCore(root = document) {
           if (branchShapeExtraCountBys[i]) branchShapeExtraCountBys[i].value = _hasCountOpt(branchShapeExtraCountBys[i], v) ? v : '';
         });
       }
+      _syncMutationShapeUI(schema);
       legendAnnotEl.value        = _hasOpt(legendAnnotEl,        _eff.legendAnnotation)      ? _eff.legendAnnotation      : '';
       legend2AnnotEl.value       = _hasOpt(legend2AnnotEl,       _eff.legendAnnotation2)     ? _eff.legendAnnotation2     : '';
       legend3AnnotEl.value       = _hasOpt(legend3AnnotEl,       _eff.legendAnnotation3)     ? _eff.legendAnnotation3     : '';
@@ -8177,7 +8324,14 @@ async function _initCore(root = document) {
     if (markTheme) _markCustomTheme();
   };
 
-  optionsController.on('branch-shape', () => _applyBranchShapeSettings({ markTheme: true }));
+  optionsController.on('branch-shape', () => {
+    _onBranchShapeModeChange(0);
+    _applyBranchShapeSettings({ markTheme: true });
+  });
+  optionsController.on('branch-shape-mutation', () => {
+    _onBranchShapeModeChange(0, { fromMutationSelect: true });
+    _applyBranchShapeSettings();
+  });
   optionsController.on('branch-shape-height-slider', ({ type }) => {
     if (type !== 'input') return;
     $('branch-shape-height-value').textContent = branchShapeHeightSlider.value;
@@ -8225,7 +8379,14 @@ async function _initCore(root = document) {
     const countById = `branch-shape-${n}-count-by`;
     const configureId = `branch-shape-${n}-configure-btn`;
 
-    optionsController.on(shapeId, () => _applyBranchShapeSettings({ markTheme: true }));
+    optionsController.on(shapeId, () => {
+      _onBranchShapeModeChange(i + 1);
+      _applyBranchShapeSettings({ markTheme: true });
+    });
+    optionsController.on(`branch-shape-${n}-mutation`, () => {
+      _onBranchShapeModeChange(i + 1, { fromMutationSelect: true });
+      _applyBranchShapeSettings();
+    });
     optionsController.on(colorId, ({ type }) => {
       if (type !== 'input') return;
       _applyBranchShapeSettings({ markTheme: true });
