@@ -23,6 +23,7 @@ import { getSequentialPalette,
          MISSING_DATA_COLOUR } from '@artic-network/pearcore/palettes.js';
 import { dateToDecimalYear, isNumericType } from './phylograph.js';
 import { formatNumericAnnotationValue, formatDateLabelISO } from '@artic-network/pearcore/utils.js';
+import { isDiscreteAnnotationType, isContinuousAnnotationType } from '@artic-network/pearcore/annotation-utils.js';
 import { buildFont, TYPEFACES } from '@artic-network/pearcore/typefaces.js';
 
 export class LegendRenderer {
@@ -475,6 +476,12 @@ export class LegendRenderer {
     return text.slice(0, lo) + ellipsis;
   }
 
+  _isDiscreteListDef(def) {
+    return def?.dataType === 'list'
+      && (def.elementType?.dataType === 'categorical' || def.elementType?.dataType === 'ordinal')
+      && Array.isArray(def.values);
+  }
+
   /**
    * Measure the minimum canvas width (CSS px) for any annotation key,
    * capped at MAX_LEGEND_W.
@@ -496,7 +503,7 @@ export class LegendRenderer {
     };
 
     let contentW = measure(def.label ?? key, true);
-    if (def.dataType === 'categorical' || def.dataType === 'ordinal') {
+    if (isDiscreteAnnotationType(def)) {
       const SWATCH = Math.max(8, lfs);
       for (const v of (def.values || [])) {
         contentW = Math.max(contentW, SWATCH + 6 + measure(String(v)));
@@ -509,7 +516,7 @@ export class LegendRenderer {
         for (let i = 0; i < Math.min(tickCount, vals.length); i++) {
           contentW = Math.max(contentW, BAR_W + 6 + measure(formatDateLabelISO(vals[i])));
         }
-      } else if (isNumericType(def.dataType)) {
+      } else if (isContinuousAnnotationType(def) && def.dataType !== 'date') {
         // Match draw-time numeric scale logic so measured width always fits ticks.
         const _mode = this._scaleModeOverrides?.get(key) ?? '';
         const _live = this._liveRanges?.get(key);
@@ -661,7 +668,7 @@ export class LegendRenderer {
     ctx.fillText(this._truncateText(ctx, def.label ?? key, W - L - R), L, y);
     y += lfs + TITLE_CONTENT_GAP;
 
-    if (def.dataType === 'categorical' || def.dataType === 'ordinal') {
+    if (isDiscreteAnnotationType(def)) {
       const paletteName = this._paletteOverrides?.get(key);
       const isReversed  = !!this._paletteReverseOverrides?.get(key);
       const values      = def.values || [];
@@ -745,7 +752,7 @@ export class LegendRenderer {
         ctx.textBaseline = i === 0 ? 'top' : (i === tc - 1 ? 'bottom' : 'middle');
         ctx.fillText(formatDateLabelISO(label), LABEL_X, tickY);
       }
-    } else if (isNumericType(def.dataType)) {
+    } else if (isContinuousAnnotationType(def) && def.dataType !== 'date') {
       const BAR_W = 14;
       const BAR_Y = y;
       const BAR_H = Math.max(40, maxY - y);

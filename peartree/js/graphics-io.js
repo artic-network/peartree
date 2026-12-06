@@ -18,6 +18,7 @@ import { getSequentialPalette,
          MISSING_DATA_COLOUR, buildCategoricalColourMap } from '@artic-network/pearcore/palettes.js';
 import { TYPEFACES } from '@artic-network/pearcore/typefaces.js';
 import { formatDateLabelISO, htmlEsc as esc, overlapsZones } from '@artic-network/pearcore/utils.js';
+import { isDiscreteAnnotationType, isContinuousAnnotationType } from '@artic-network/pearcore/annotation-utils.js';
 
 /** @private SVG text-content escaper (no quot needed here). */
 function svgTextEsc(s) {
@@ -431,7 +432,7 @@ export function buildGraphicSVG(ctx, fullTree = false, transparent = false) {
     }));
     ly += lfs + TITLE_CONTENT_GAP;
 
-    if (def.dataType === 'categorical' || def.dataType === 'ordinal') {
+    if (isDiscreteAnnotationType(def)) {
       const paletteName = lr._paletteOverrides?.get(key);
       const colourMap   = buildCategoricalColourMap(def.values || [], paletteName);
       const SWATCH = Math.max(8, lfs);
@@ -454,7 +455,7 @@ export function buildGraphicSVG(ctx, fullTree = false, transparent = false) {
         }));
         ly += ROW_H;
       });
-    } else if (def.dataType === 'date' || isNumericType(def.dataType)) {
+    } else if (def.dataType === 'date' || isContinuousAnnotationType(def)) {
       // Vertical gradient bar (top = max, bottom = min) — matches canvas rendering.
       const BAR_W    = 14;
       const BAR_X    = lx + L;
@@ -475,7 +476,7 @@ export function buildGraphicSVG(ctx, fullTree = false, transparent = false) {
       const tickCount = Math.max(2, Math.min(6, Math.floor(BAR_H / (lfs + 6))));
       let min = def.min ?? 0;
       let max = def.max ?? 1;
-      if (isNumericType(def.dataType)) {
+      if (isContinuousAnnotationType(def) && def.dataType !== 'date') {
         const mode = lr._scaleModeOverrides?.get(key) ?? '';
         const live = lr._liveRanges?.get(key);
         let effMin = live?.min ?? def.min ?? 0;
@@ -833,8 +834,8 @@ export function buildGraphicSVG(ctx, fullTree = false, transparent = false) {
       shape: baseShape,
       color: renderer._branchShapeColor,
       colourBy: renderer._branchShapeColourBy,
-      colourFn: (node) => renderer._branchShapeColourForValue(
-        renderer._statValue(node, renderer._branchShapeColourBy),
+      colourFn: (node, value) => renderer._branchShapeColourForValue(
+        value !== undefined ? value : renderer._statValue(node, renderer._branchShapeColourBy),
       ),
       countBy: renderer._branchShapeCountBy,
     }];
@@ -843,9 +844,9 @@ export function buildGraphicSVG(ctx, fullTree = false, transparent = false) {
         shape: renderer._branchShapesExtra?.[i],
         color: renderer._branchShapesExtraColors?.[i] ?? renderer._branchShapeColor,
         colourBy: renderer._branchShapesExtraColourBys?.[i],
-        colourFn: (node) => renderer._branchShapeExtraColourForValue(
+        colourFn: (node, value) => renderer._branchShapeExtraColourForValue(
           i,
-          renderer._statValue(node, renderer._branchShapesExtraColourBys?.[i]),
+          value !== undefined ? value : renderer._statValue(node, renderer._branchShapesExtraColourBys?.[i]),
         ),
         countBy: renderer._branchShapesExtraCountBys?.[i],
       });
@@ -909,25 +910,41 @@ export function buildGraphicSVG(ctx, fullTree = false, transparent = false) {
 
         let drawnCount = 0;
         for (const set of laidOutSets) {
-          const fillColor = (set.colourBy ? (set.colourFn(node) ?? set.color) : set.color) || renderer._branchShapeColor;
+          const countRaw = set.countBy ? renderer._statValue(node, set.countBy) : null;
+          const countValues = Array.isArray(countRaw) ? countRaw : null;
           const top = ny - shapeH / 2;
 
           for (let i = 0; i < set.count; i++) {
             const x = cursorX + drawnCount * (shapeW + spacing);
+            const elementValue = countValues?.[i] ?? null;
+            const colourValue = set.colourBy && set.countBy === set.colourBy
+              ? elementValue
+              : (set.colourBy ? renderer._statValue(node, set.colourBy) : null);
+            let fillColor = set.color || renderer._branchShapeColor;
+            if (set.colourBy) {
+              if (set.countBy === set.colourBy) {
+                fillColor = set.colourFn(node, colourValue) ?? fillColor;
+              } else {
+                fillColor = set.colourFn(node) ?? fillColor;
+              }
+            }
+            const title = countValues
+              ? `<title>${esc(String(elementValue))}</title>`
+              : '';
             if (set.shape === 'ellipse') {
               const cx = x + shapeW / 2;
               const rx = shapeW / 2;
               const ry = shapeH / 2;
               if (halo > 0) {
-                branchShapeParts.push(`<ellipse cx="${f(cx)}" cy="${f(ny)}" rx="${f(rx)}" ry="${f(ry)}" fill="${esc(fillColor)}" stroke="${esc(renderer._branchShapeHaloColor)}" stroke-width="${f(halo * 2)}"/>`);
+                branchShapeParts.push(`<ellipse cx="${f(cx)}" cy="${f(ny)}" rx="${f(rx)}" ry="${f(ry)}" fill="${esc(fillColor)}" stroke="${esc(renderer._branchShapeHaloColor)}" stroke-width="${f(halo * 2)}">${title}</ellipse>`);
               } else {
-                branchShapeParts.push(`<ellipse cx="${f(cx)}" cy="${f(ny)}" rx="${f(rx)}" ry="${f(ry)}" fill="${esc(fillColor)}"/>`);
+                branchShapeParts.push(`<ellipse cx="${f(cx)}" cy="${f(ny)}" rx="${f(rx)}" ry="${f(ry)}" fill="${esc(fillColor)}">${title}</ellipse>`);
               }
             } else {
               if (halo > 0) {
-                branchShapeParts.push(`<rect x="${f(x)}" y="${f(top)}" width="${f(shapeW)}" height="${f(shapeH)}" fill="${esc(fillColor)}" stroke="${esc(renderer._branchShapeHaloColor)}" stroke-width="${f(halo * 2)}"/>`);
+                branchShapeParts.push(`<rect x="${f(x)}" y="${f(top)}" width="${f(shapeW)}" height="${f(shapeH)}" fill="${esc(fillColor)}" stroke="${esc(renderer._branchShapeHaloColor)}" stroke-width="${f(halo * 2)}">${title}</rect>`);
               } else {
-                branchShapeParts.push(`<rect x="${f(x)}" y="${f(top)}" width="${f(shapeW)}" height="${f(shapeH)}" fill="${esc(fillColor)}"/>`);
+                branchShapeParts.push(`<rect x="${f(x)}" y="${f(top)}" width="${f(shapeW)}" height="${f(shapeH)}" fill="${esc(fillColor)}">${title}</rect>`);
               }
             }
             drawnCount++;

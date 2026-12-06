@@ -15,7 +15,8 @@ import { CATEGORICAL_PALETTES, SEQUENTIAL_PALETTES,
          allCategoricalPalettes, allSequentialPalettes } from '@artic-network/pearcore/palettes.js';
 import { createAnnotImporter } from '@artic-network/pearcore/annotation-io.js';
 import { createAnnotCurator  } from '@artic-network/pearcore/annotation-manager.js';
-import { coerceNumericAnnotationValues, isNumericAnnotationToken } from '@artic-network/pearcore/annotation-utils.js';
+import { coerceNumericAnnotationValues, isNumericAnnotationToken,
+         getEffectiveAnnotationType, isDiscreteAnnotationType, isContinuousAnnotationType } from '@artic-network/pearcore/annotation-utils.js';
 import { createFilterControl } from './filter-control.js';
 import { createFilterManager } from './filter-manager.js';
 import { createPaletteManager } from '@artic-network/pearcore/palette-manager.js';
@@ -932,13 +933,16 @@ async function _initCore(root = document) {
     if (annotConfigInfo) {
       const lines = [];
       if (def) {
-        const typeLabels = { real: 'Continuous', integer: 'Integer', proportion: 'Proportion', percentage: 'Percentage', categorical: 'Categorical', ordinal: 'Ordinal', date: 'Date' };
-        const typeLabel = typeLabels[def.dataType] ?? def.dataType ?? 'Unknown';
+        const typeLabels = { real: 'Continuous', integer: 'Integer', proportion: 'Proportion', percentage: 'Percentage', categorical: 'Categorical', ordinal: 'Ordinal', date: 'Date', list: 'List' };
+        const effectiveType = getEffectiveAnnotationType(def);
+        const typeLabel = def.dataType === 'list'
+          ? `List(${typeLabels[effectiveType] ?? effectiveType ?? 'Unknown'})`
+          : (typeLabels[def.dataType] ?? def.dataType ?? 'Unknown');
         lines.push(`<strong>Type:</strong> ${typeLabel}`);
-        const isCatLike = def.dataType === 'categorical' || def.dataType === 'ordinal';
+        const isCatLike = isDiscreteAnnotationType(def);
         if (isCatLike && def.values?.length) {
           lines.push(`<strong>Categories:</strong> ${def.values.length}`);
-        } else if (isNumericType(def.dataType)) {
+        } else if (isNumericType(def.dataType) || isContinuousAnnotationType(def)) {
           const lo = def.observedMin ?? def.min;
           const hi = def.observedMax ?? def.max;
           if (lo != null && hi != null) {
@@ -951,7 +955,7 @@ async function _initCore(root = document) {
     }
     // Populate palette select
     if (annotConfigPaletteSelect) {
-      const isCat = def?.dataType === 'categorical' || def?.dataType === 'ordinal';
+      const isCat = isDiscreteAnnotationType(def);
       const palettes = isCat ? allCategoricalPalettes() : allSequentialPalettes();
       const defPal   = isCat ? DEFAULT_CATEGORICAL_PALETTE : DEFAULT_SEQUENTIAL_PALETTE;
       const stored   = annotationPalettes.get(key) ?? defPal;
@@ -967,7 +971,7 @@ async function _initCore(root = document) {
     }
     // Show/populate scale mode row only for numeric annotations
     if (annotConfigScaleRow && annotConfigScaleSelect) {
-      const isNumeric = def && isNumericType(def.dataType);
+      const isNumeric = def && (isNumericType(def.dataType) || isContinuousAnnotationType(def));
       annotConfigScaleRow.style.display = isNumeric ? '' : 'none';
       if (isNumeric) {
         const sm = annotationScaleModes.get(key) ?? '';
@@ -976,7 +980,7 @@ async function _initCore(root = document) {
     }
     // Render palette preview
     {
-      const isCat = def?.dataType === 'categorical' || def?.dataType === 'ordinal';
+      const isCat = isDiscreteAnnotationType(def);
       _renderAnnotConfigPreview(annotConfigPaletteSelect?.value ?? '', isCat, !!annotConfigPaletteReverse?.checked);
     }
     annotConfigOverlay?.classList.add('open');
@@ -4133,8 +4137,27 @@ async function _initCore(root = document) {
       const headerText = node.name || node.annotations?.['Name'] || node.id || '';
       if (headerText) html += `<div class="pt-tt-name">${headerText}</div>`;
 
+      if (renderer._hoveredBranchShapeKey && renderer._hoveredBranchShapeValue != null) {
+        const key = renderer._hoveredBranchShapeKey;
+        const def = schema?.get(key);
+        const value = renderer._hoveredBranchShapeValue;
+        const setIndex = renderer._hoveredBranchShapeSetIndex ?? 0;
+        const colourBy = setIndex === 0
+          ? renderer._branchShapeColourBy
+          : renderer._branchShapesExtraColourBys?.[setIndex - 1];
+        let colour = null;
+        if (colourBy === key) {
+          colour = setIndex === 0
+            ? renderer._branchShapeColourForValue(value)
+            : renderer._branchShapeExtraColourForValue(setIndex - 1, value);
+        }
+        const swatch = colour ? `<span class="pt-tt-colour-swatch" style="background:${colour}"></span>` : '';
+        html += `<div class="pt-tt-row"><span class="pt-tt-label">${def?.label ?? key}</span><span class="pt-tt-value">${swatch}${_fmt(value, def?.elementType)}</span></div>`;
+        tooltipEl.innerHTML = html;
+      }
+
       // ── Shape-specific tooltip: just the shape's colour-by trait ──────────
-      if (shapeIdx !== null && isTip) {
+      else if (shapeIdx !== null && isTip) {
         const colourByKey = shapeIdx === 0
           ? renderer._tipLabelShapeColourBy
           : renderer._tipLabelShapeExtraColourBys?.[shapeIdx - 1] ?? null;
@@ -4211,7 +4234,7 @@ async function _initCore(root = document) {
     window.addEventListener('mousemove', e => {
       _ttMouseX = e.clientX;
       _ttMouseY = e.clientY;
-      if (renderer._altHeld && renderer._hoveredNodeId) {
+      if ((renderer._altHeld || renderer._hoveredBranchShapeKey) && renderer._hoveredNodeId) {
         const node = renderer.nodeMap?.get(renderer._hoveredNodeId);
         if (node) _showTooltip(node, _ttMouseX, _ttMouseY);
       }
@@ -4437,7 +4460,7 @@ async function _initCore(root = document) {
     }
     // filter: 'tips' → onTips, 'nodes' → onNodes, 'all' → no filter,
     //         'nodesAndTipAvg' → node annotations first, then tip-only labelled '(tip avg)'
-    function repopulate(sel, { isLegend = false, filter = 'all' } = {}) {
+    function repopulate(sel, { isLegend = false, filter = 'all', allowList = false } = {}) {
       const prev = sel.value;
       // Keep static options: legend has one ('(none)'), colour-by has two
       // ('Theme', 'User Colour').
@@ -4445,7 +4468,9 @@ async function _initCore(root = document) {
       while (sel.options.length > staticCount) sel.remove(staticCount);
       for (const [name, def] of schema) {
         if (name === 'user_colour') continue; // static first option already in HTML
-        if (def.dataType === 'list') continue;
+        const isDiscreteList = def.dataType === 'list'
+          && (def.elementType?.dataType === 'categorical' || def.elementType?.dataType === 'ordinal');
+        if (def.dataType === 'list' && !(allowList && isDiscreteList)) continue;
         if (def.groupMember) continue; // BEAST sub-annotation (median/HPD/range)
         if (filter === 'tips'  && !def.onTips)  continue;
         if (filter === 'nodes' && !def.onNodes) continue;
@@ -4457,7 +4482,9 @@ async function _initCore(root = document) {
       if (filter === 'nodesAndTipAvg') {
         for (const [name, def] of schema) {
           if (name === 'user_colour') continue;
-          if (def.dataType === 'list') continue;
+          const isDiscreteList = def.dataType === 'list'
+            && (def.elementType?.dataType === 'categorical' || def.elementType?.dataType === 'ordinal');
+          if (def.dataType === 'list' && !(allowList && isDiscreteList)) continue;
           if (def.groupMember) continue;
           if (def.onNodes) continue;
           if (!def.onTips) continue;
@@ -4480,7 +4507,9 @@ async function _initCore(root = document) {
       for (const [name, def] of schema) {
         if (name === 'user_colour') continue;
         if (def.groupMember) continue;
-        if (def.dataType !== 'integer') continue;
+        const isDiscreteList = def.dataType === 'list'
+          && (def.elementType?.dataType === 'categorical' || def.elementType?.dataType === 'ordinal');
+        if (def.dataType !== 'integer' && !isDiscreteList) continue;
         if (filter === 'tips' && !def.onTips) continue;
         if (filter === 'nodes' && !def.onNodes) continue;
         const lo = Number.isFinite(def.observedMin) ? def.observedMin : (Number.isFinite(def.min) ? def.min : null);
@@ -4506,14 +4535,14 @@ async function _initCore(root = document) {
     for (let i = 0; i < EXTRA_SHAPE_COUNT; i++) {
       repopulate(tipLabelShapeExtraColourBys[i], { filter: 'tips' });
     }
-    repopulate(branchShapeColourByEl, { filter: 'nodesAndTipAvg' });
-    branchShapeExtraColourBys.forEach(sel => repopulate(sel, { filter: 'nodesAndTipAvg' }));
+    repopulate(branchShapeColourByEl, { filter: 'nodesAndTipAvg', allowList: true });
+    branchShapeExtraColourBys.forEach(sel => repopulate(sel, { filter: 'nodesAndTipAvg', allowList: true }));
     repopulateCountBy(branchShapeCountByEl, { filter: 'nodesAndTipAvg' });
     branchShapeExtraCountBys.forEach(sel => repopulateCountBy(sel, { filter: 'nodesAndTipAvg' }));
-    repopulate(legendAnnotEl,        { isLegend: true  });
-    repopulate(legend2AnnotEl,       { isLegend: true  });
-    repopulate(legend3AnnotEl,       { isLegend: true  });
-    repopulate(legend4AnnotEl,       { isLegend: true  });
+    repopulate(legendAnnotEl,        { isLegend: true, allowList: true });
+    repopulate(legend2AnnotEl,       { isLegend: true, allowList: true });
+    repopulate(legend3AnnotEl,       { isLegend: true, allowList: true });
+    repopulate(legend4AnnotEl,       { isLegend: true, allowList: true });
     // Tip label show: option[0]='off', option[1]='name', then dynamic annotations.
     {
       const prev = tipLabelShow.value;
@@ -4954,7 +4983,7 @@ async function _initCore(root = document) {
       // into the schema before populating dropdowns so they appear as options.
       injectBuiltinStats(schema, layout.nodes, layout.maxX, layout.maxY, null);
       // filter: 'tips' → only annotations on tips, 'nodes' → only on internals, 'all' → no filter
-      function _populateColourBy(sel, filter = 'all') {
+      function _populateColourBy(sel, filter = 'all', allowList = false) {
         while (sel.options.length > 0) sel.remove(0);
         const th = document.createElement('option');
         th.value = ''; th.textContent = 'Theme';
@@ -4964,7 +4993,9 @@ async function _initCore(root = document) {
         sel.appendChild(uc);
         for (const [name, def] of schema) {
           if (name === 'user_colour') continue;
-          if (def.dataType === 'list') continue;
+          const isDiscreteList = def.dataType === 'list'
+            && (def.elementType?.dataType === 'categorical' || def.elementType?.dataType === 'ordinal');
+          if (def.dataType === 'list' && !(allowList && isDiscreteList)) continue;
           if (def.groupMember) continue; // BEAST sub-annotation (median/HPD/range)
           if (filter === 'tips'  && !def.onTips)  continue;
           if (filter === 'nodes' && !def.onNodes) continue;
@@ -4976,7 +5007,9 @@ async function _initCore(root = document) {
         if (filter === 'nodesAndTipAvg') {
           for (const [name, def] of schema) {
             if (name === 'user_colour') continue;
-            if (def.dataType === 'list') continue;
+            const isDiscreteList = def.dataType === 'list'
+              && (def.elementType?.dataType === 'categorical' || def.elementType?.dataType === 'ordinal');
+            if (def.dataType === 'list' && !(allowList && isDiscreteList)) continue;
             if (def.groupMember) continue;
             if (def.onNodes) continue;
             if (!def.onTips) continue;
@@ -4994,8 +5027,8 @@ async function _initCore(root = document) {
       _populateColourBy(labelColourBy,        'tips');
       _populateColourBy(tipLabelShapeColourBy, 'tips');
       for (let _i = 0; _i < EXTRA_SHAPE_COUNT; _i++) _populateColourBy(tipLabelShapeExtraColourBys[_i], 'tips');
-      _populateColourBy(branchShapeColourByEl, 'nodesAndTipAvg');
-      branchShapeExtraColourBys.forEach(sel => _populateColourBy(sel, 'nodesAndTipAvg'));
+      _populateColourBy(branchShapeColourByEl, 'nodesAndTipAvg', true);
+      branchShapeExtraColourBys.forEach(sel => _populateColourBy(sel, 'nodesAndTipAvg', true));
       if (nodeLabelColourBy)   _populateColourBy(nodeLabelColourBy,   'nodesAndTipAvg');
       if (branchLabelColourBy) _populateColourBy(branchLabelColourBy, 'nodesAndTipAvg');
 
@@ -5005,7 +5038,9 @@ async function _initCore(root = document) {
         for (const [name, def] of schema) {
           if (name === 'user_colour') continue;
           if (def.groupMember) continue;
-          if (def.dataType !== 'integer') continue;
+          const isDiscreteList = def.dataType === 'list'
+            && (def.elementType?.dataType === 'categorical' || def.elementType?.dataType === 'ordinal');
+          if (def.dataType !== 'integer' && !isDiscreteList) continue;
           if (filter === 'tips' && !def.onTips) continue;
           if (filter === 'nodes' && !def.onNodes) continue;
           const lo = Number.isFinite(def.observedMin) ? def.observedMin : (Number.isFinite(def.min) ? def.min : null);
@@ -8009,7 +8044,7 @@ async function _initCore(root = document) {
     // Update palette preview
     const schema = renderer?._annotationSchema;
     const def    = schema?.get(_annotConfigKey);
-    const isCat  = def?.dataType === 'categorical' || def?.dataType === 'ordinal';
+    const isCat  = isDiscreteAnnotationType(def);
     _renderAnnotConfigPreview(annotConfigPaletteSelect.value, isCat, !!annotationPaletteReverses.get(_annotConfigKey));
   });
 
@@ -8022,7 +8057,7 @@ async function _initCore(root = document) {
     rttChart?.notifyStyleChange?.();
     const schema = renderer?._annotationSchema;
     const def    = schema?.get(_annotConfigKey);
-    const isCat  = def?.dataType === 'categorical' || def?.dataType === 'ordinal';
+    const isCat  = isDiscreteAnnotationType(def);
     _renderAnnotConfigPreview(annotConfigPaletteSelect?.value ?? '', isCat, !!annotConfigPaletteReverse.checked);
   });
 

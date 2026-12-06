@@ -352,7 +352,7 @@ export const SETTINGS_SCHEMA = [
     group: 'Branch shapes',
     type: 'text',
     placeholder: 'e.g. count',
-    desc: 'Integer annotation key to control the number of shapes drawn per branch. Leave blank for one shape per branch.',
+    desc: 'Integer annotation or array of discrete values controlling shapes per branch. Arrays draw one labelled shape per element. Leave blank for one shape per branch.',
   },
   {
     key: 'branchShapeHalo',

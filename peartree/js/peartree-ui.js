@@ -1128,7 +1128,7 @@ function _sectionBranchShapes() {
             kind: 'select',
             id: 'branch-shape-count-by',
             disabled: true,
-            title: 'Integer annotation key controlling shapes per branch (0–99)',
+            title: 'Integer annotation or array of discrete values controlling shapes per branch',
             label: 'No.',
             labelIcon: 'bi bi-123 form-label-sm',
             options: [{ value: '', label: 'Fixed 1' }],

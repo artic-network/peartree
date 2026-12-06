@@ -8,6 +8,7 @@ import { getSequentialPalette, getCategoricalPalette, lerpSequential,
          DEFAULT_CATEGORICAL_PALETTE, DEFAULT_SEQUENTIAL_PALETTE,
          MISSING_DATA_COLOUR } from '@artic-network/pearcore/palettes.js';
 import { formatNumericAnnotationValue } from '@artic-network/pearcore/utils.js';
+import { isDiscreteAnnotationType, isContinuousAnnotationType } from '@artic-network/pearcore/annotation-utils.js';
 import { buildFont, TYPEFACES } from '@artic-network/pearcore/typefaces.js';
 import { CircleShapeRenderer }  from './shape-renderer.js';
 import { AnnotationLabelRenderer } from './label-renderer.js';
@@ -189,6 +190,12 @@ export class TreeRenderer {
     this._suppressNextClick = false;
     this._hoveredNodeId   = null;
     this._hoveredShapeIdx = null;    // index of hovered label shape (0=main, 1-8=extras) or null
+    this._hoveredBranchShapeValue = null;
+    this._hoveredBranchShapeKey = null;
+    this._hoveredBranchShapeSetIndex = null;
+    this._hoveredBranchShapeSetIndex = null;
+    this._hoveredBranchShapeSetIndex = null;
+    this._branchShapeHitRegions = [];
     this._selectedTipIds  = new Set();
     this._mrcaNodeId      = null;
     this._fitLabelsMode   = false;
@@ -934,6 +941,10 @@ export class TreeRenderer {
     this._mrcaNodeId      = null;
     this._hoveredNodeId   = null;
     this._hoveredShapeIdx = null;
+    this._hoveredBranchShapeValue = null;
+    this._hoveredBranchShapeKey = null;
+    this._hoveredBranchShapeSetIndex = null;
+    this._hoveredBranchShapeSetIndex = null;
     this._branchHoverNode = null;
     this._branchHoverX    = null;
     this._branchSelectNode = null;
@@ -1629,7 +1640,7 @@ export class TreeRenderer {
     }
 
     const scale = new Map();
-    if (def.dataType === 'categorical' || def.dataType === 'ordinal') {
+    if (isDiscreteAnnotationType(def)) {
       const paletteName = this._annotationPaletteOverrides.get(key);
       const palette = getCategoricalPalette(paletteName);
       const colours = this._annotationPaletteReverses.get(key) ? [...palette].reverse() : palette;
@@ -1643,7 +1654,7 @@ export class TreeRenderer {
       scale.set('__palette__', this._annotationPaletteOverrides.get(key) ?? null);
       scale.set('__reverse__', !!this._annotationPaletteReverses.get(key));
       scale.set('__isDate__', true);
-    } else if (isNumericType(def.dataType)) {
+    } else if (isContinuousAnnotationType(def) && def.dataType !== 'date') {
       // Compute live min/max from currently visible, non-collapsed nodes,
       // skipping null/undefined/missing values.  This keeps the colour scale
       // accurate after re-roots, subtree navigation, tip hide/show, annotation
@@ -1656,9 +1667,15 @@ export class TreeRenderer {
             if (n.collapsedTipNames && def.onTips !== false) {
               for (const tip of n.collapsedTipNames) {
                 const v = this._statValue(tip, key);
-                if (v == null || v === '?' || !Number.isFinite(v)) continue;
-                if (v < liveMin) liveMin = v;
-                if (v > liveMax) liveMax = v;
+                const values = def.dataType === 'list'
+                  ? (Array.isArray(v) ? v : [])
+                  : [v];
+                for (const element of values) {
+                  if (element == null || element === '?' || !Number.isFinite(Number(element))) continue;
+                  const numeric = Number(element);
+                  if (numeric < liveMin) liveMin = numeric;
+                  if (numeric > liveMax) liveMax = numeric;
+                }
               }
             }
             continue;
@@ -1666,9 +1683,15 @@ export class TreeRenderer {
           if (def.onTips  === false && n.isTip)  continue;
           if (def.onNodes === false && !n.isTip) continue;
           const v = this._statValue(n, key);
-          if (v == null || v === '?' || !Number.isFinite(v)) continue;
-          if (v < liveMin) liveMin = v;
-          if (v > liveMax) liveMax = v;
+          const values = def.dataType === 'list'
+            ? (Array.isArray(v) ? v : [])
+            : [v];
+          for (const element of values) {
+            if (element == null || element === '?' || !Number.isFinite(Number(element))) continue;
+            const numeric = Number(element);
+            if (numeric < liveMin) liveMin = numeric;
+            if (numeric > liveMax) liveMax = numeric;
+          }
         }
       }
       // Fall back to schema bounds when no visible nodes have values (e.g. at
@@ -1707,7 +1730,7 @@ export class TreeRenderer {
     const rebuild = (key, current) => {
       if (!key) return current;
       const def = this._annotationSchema?.get(key);
-      if (def && isNumericType(def.dataType)) return this._buildColourScale(key);
+      if (def && (isNumericType(def.dataType) || isContinuousAnnotationType(def))) return this._buildColourScale(key);
       return current;
     };
     this._tipColourScale   = rebuild(this._tipColourBy,   this._tipColourScale);
@@ -1886,6 +1909,7 @@ export class TreeRenderer {
   _branchShapeCount(node, countKey) {
     if (!countKey) return 1;
     const raw = this._statValue(node, countKey);
+    if (Array.isArray(raw)) return Math.max(0, raw.length);
     const n = Number.isFinite(raw) ? raw : Number(raw);
     if (!Number.isFinite(n)) return 0;
     return Math.max(0, Math.min(99, Math.round(n)));
@@ -3914,22 +3938,27 @@ export class TreeRenderer {
   _drawBranchShapes(yWorldMin, yWorldMax) {
     if (!this.nodes) return;
     if (this._branchShape === 'off') return;
+    this._branchShapeHitRegions = [];
 
     const ctx = this.ctx;
     const baseShape = this._branchShape;
     const shapeSets = [{
+      setIndex: 0,
       shape: baseShape,
       color: this._branchShapeColor,
       colourBy: this._branchShapeColourBy,
       colourFn: (node) => this._branchShapeColourForValue(this._statValue(node, this._branchShapeColourBy)),
+      colourValueFn: (value) => this._branchShapeColourForValue(value),
       countBy: this._branchShapeCountBy,
     }];
     for (let i = 0; i < 3; i++) {
       shapeSets.push({
+        setIndex: i + 1,
         shape: this._branchShapesExtra[i],
         color: this._branchShapesExtraColors[i] ?? this._branchShapeColor,
         colourBy: this._branchShapesExtraColourBys[i],
         colourFn: (node) => this._branchShapeExtraColourForValue(i, this._statValue(node, this._branchShapesExtraColourBys[i])),
+        colourValueFn: (value) => this._branchShapeExtraColourForValue(i, value),
         countBy: this._branchShapesExtraCountBys[i],
       });
     }
@@ -3992,11 +4021,21 @@ export class TreeRenderer {
 
       let drawnCount = 0;
       for (const set of laidOutSets) {
-        const fillColor = (set.colourBy ? (set.colourFn(node) ?? set.color) : set.color) || this._branchShapeColor;
-        ctx.fillStyle = fillColor;
+        const countRaw = set.countBy ? this._statValue(node, set.countBy) : null;
+        const countValues = Array.isArray(countRaw) ? countRaw : null;
 
         for (let i = 0; i < set.count; i++) {
           const x = cursorX + drawnCount * (shapeW + spacing);
+          const elementValue = countValues?.[i] ?? null;
+          const colourValue = set.colourBy && set.countBy === set.colourBy
+            ? elementValue
+            : (set.colourBy ? this._statValue(node, set.colourBy) : null);
+          const fillColor = (set.colourBy
+            ? (set.countBy === set.colourBy
+                ? (set.colourValueFn?.(colourValue) ?? set.color)
+                : (set.colourFn(node) ?? set.color))
+            : set.color) || this._branchShapeColor;
+          ctx.fillStyle = fillColor;
           if (set.shape === 'ellipse') {
             ctx.beginPath();
             ctx.ellipse(x + shapeW / 2, y, shapeW / 2, shapeH / 2, 0, 0, Math.PI * 2);
@@ -4006,6 +4045,18 @@ export class TreeRenderer {
             const top = y - shapeH / 2;
             if (halo > 0) ctx.strokeRect(x, top, shapeW, shapeH);
             ctx.fillRect(x, top, shapeW, shapeH);
+          }
+          if (countValues) {
+            this._branchShapeHitRegions.push({
+              nodeId: node.id,
+              key: set.countBy,
+              setIndex: set.setIndex,
+              value: elementValue,
+              x0: set.shape === 'ellipse' ? x : x,
+              x1: set.shape === 'ellipse' ? x + shapeW : x + shapeW,
+              y0: y - shapeH / 2,
+              y1: y + shapeH / 2,
+            });
           }
           drawnCount++;
         }
@@ -5458,6 +5509,20 @@ export class TreeRenderer {
   }
 
   /**
+   * Detect a branch shape whose count annotation is a discrete array.
+   * Returns the node id, annotation key and exact array element.
+   */
+  _findBranchShapeAtScreen(mx, my) {
+    for (const region of this._branchShapeHitRegions) {
+      if (mx >= region.x0 && mx <= region.x1 &&
+          my >= region.y0 && my <= region.y1) {
+        return region;
+      }
+    }
+    return null;
+  }
+
+  /**
    * In branches mode: find the horizontal branch segment under (mx, my).
    * Returns { node, worldX } or null.
    * The horizontal segment of a branch runs from parent.x to node.x at y = node.y.
@@ -5731,12 +5796,23 @@ export class TreeRenderer {
         const my   = e.clientY - rect.top;
 
         if (this._mode === 'branches') {
-          const hit     = this._findBranchAtScreen(mx, my);
-          const newNode = hit ? hit.node : null;
-          const newX    = hit ? hit.worldX : null;
-          if (newNode !== this._branchHoverNode || newX !== this._branchHoverX) {
+          const shapeHit = this._findBranchShapeAtScreen(mx, my);
+          const hit      = shapeHit ? null : this._findBranchAtScreen(mx, my);
+          const newNode  = shapeHit ? this.nodeMap.get(shapeHit.nodeId) : (hit ? hit.node : null);
+          const newX     = hit ? hit.worldX : null;
+          const newShapeValue = shapeHit?.value ?? null;
+          const newShapeKey = shapeHit?.key ?? null;
+          const newShapeSetIndex = shapeHit?.setIndex ?? null;
+          if (newNode !== this._branchHoverNode || newX !== this._branchHoverX ||
+              newShapeValue !== this._hoveredBranchShapeValue ||
+              newShapeKey !== this._hoveredBranchShapeKey ||
+              newShapeSetIndex !== this._hoveredBranchShapeSetIndex) {
             this._branchHoverNode = newNode;
             this._branchHoverX    = newX;
+            this._hoveredNodeId = newNode?.id ?? null;
+            this._hoveredBranchShapeValue = newShapeValue;
+            this._hoveredBranchShapeKey = newShapeKey;
+            this._hoveredBranchShapeSetIndex = newShapeSetIndex;
             this.canvas.style.cursor = newNode
               ? (this._spaceDown ? 'grab' : 'crosshair')
               : (this._spaceDown ? 'grab' : 'default');
@@ -5794,6 +5870,8 @@ export class TreeRenderer {
       if (this._hoveredNodeId !== null)  {
         this._hoveredNodeId   = null;
         this._hoveredShapeIdx = null;
+        this._hoveredBranchShapeValue = null;
+        this._hoveredBranchShapeKey = null;
         dirty = true;
         if (this._onHoverChange) this._onHoverChange(null);
       }
