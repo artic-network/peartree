@@ -13,7 +13,7 @@ import { CATEGORICAL_PALETTES, SEQUENTIAL_PALETTES,
          getCategoricalPalette, getSequentialPalette,
          setUserCategoricalPalettes, setUserSequentialPalettes,
          allCategoricalPalettes, allSequentialPalettes,
-         MUTATION_COLOUR_MODES, mutationModeIsContinuous } from '@artic-network/pearcore/palettes.js';
+         MUTATION_COLOUR_MODES, mutationModeIsContinuous, mutationPartLabel } from '@artic-network/pearcore/palettes.js';
 import { createAnnotImporter } from '@artic-network/pearcore/annotation-io.js';
 import { createAnnotCurator  } from '@artic-network/pearcore/annotation-manager.js';
 import { coerceNumericAnnotationValues, isNumericAnnotationToken,
@@ -3278,11 +3278,60 @@ async function _initCore(root = document) {
   );
   renderer.setLegendRenderer(legendRenderer);
 
+  /**
+   * The legend categories of a mutation annotation that a node's branch falls
+   * under: one label per mutation on the branch, for the part of the mutation
+   * (whole label, gene, state, state change or site) the legend is showing.
+   */
+  function _mutationLegendLabels(node, key) {
+    const raw = node.annotations?.[key];
+    if (raw == null || raw === '' || raw === '?') return [];
+    const mode = annotationScaleModes.get(key) ?? '';
+    const labels = [];
+    for (const m of (Array.isArray(raw) ? raw : [raw])) {
+      const label = mutationPartLabel(m, mode);
+      if (label != null) labels.push(label);
+    }
+    return labels;
+  }
+
+  /**
+   * Legend click on a mutation annotation: select every node whose branch has a
+   * mutation in the clicked category — internal nodes are highlighted, tips
+   * join the tip selection.  Returns false when `key` is not a mutation
+   * annotation, leaving the ordinary tip-value selection to run.
+   */
+  function _legendMutationClick(key, value, additive) {
+    const def = renderer._annotationSchema?.get(key);
+    if (getEffectiveAnnotationType(def) !== 'mutation') return false;
+    const tipIds = [], nodeIds = [];
+    for (const [id, n] of renderer.nodeMap) {
+      if (!_mutationLegendLabels(n, key).includes(value)) continue;
+      (n.isTip ? tipIds : nodeIds).push(id);
+    }
+    let tips = new Set(tipIds), nodes = new Set(nodeIds);
+    const prevTips = renderer._selectedTipIds, prevNodes = renderer.selectedNodeIds;
+    if (additive && (prevTips.size > 0 || prevNodes.size > 0)) {
+      // Cmd/Ctrl-click toggles this category within the current selection.
+      const allSelected = tipIds.every(id => prevTips.has(id)) && nodeIds.every(id => prevNodes.has(id));
+      tips = new Set(prevTips); nodes = new Set(prevNodes);
+      for (const id of tipIds)  { if (allSelected) tips.delete(id);  else tips.add(id); }
+      for (const id of nodeIds) { if (allSelected) nodes.delete(id); else nodes.add(id); }
+    }
+    renderer._selectedTipIds = tips;
+    renderer.setSelectedNodeIds(nodes);   // after the tip selection, which resets it
+    renderer._mrcaNodeId = null;
+    if (renderer._onNodeSelectChange) renderer._onNodeSelectChange(tips.size > 0);
+    renderer._dirty = true;
+    return true;
+  }
+
   // Clicking a categorical legend entry selects all tips with that annotation value.
   legendRenderer.onCategoryClick = (value, additive) => {
     if (!renderer.nodeMap) return;
     const key = legendRenderer._annotation;
     if (!key) return;
+    if (_legendMutationClick(key, value, additive)) return;
     const ids = [];
     for (const [id, n] of renderer.nodeMap) {
       if (!n.isTip) continue;
@@ -3306,6 +3355,7 @@ async function _initCore(root = document) {
     if (!renderer.nodeMap) return;
     const key2 = legendRenderer._annotation2;
     if (!key2) return;
+    if (_legendMutationClick(key2, value, additive)) return;
     const ids = [];
     for (const [id, n] of renderer.nodeMap) {
       if (!n.isTip) continue;
@@ -3328,6 +3378,7 @@ async function _initCore(root = document) {
     if (!renderer.nodeMap) return;
     const key3 = legendRenderer._annotation3;
     if (!key3) return;
+    if (_legendMutationClick(key3, value, additive)) return;
     const ids = [];
     for (const [id, n] of renderer.nodeMap) {
       if (!n.isTip) continue;
@@ -3350,6 +3401,7 @@ async function _initCore(root = document) {
     if (!renderer.nodeMap) return;
     const key4 = legendRenderer._annotation4;
     if (!key4) return;
+    if (_legendMutationClick(key4, value, additive)) return;
     const ids = [];
     for (const [id, n] of renderer.nodeMap) {
       if (!n.isTip) continue;
@@ -3381,7 +3433,8 @@ async function _initCore(root = document) {
       selectedTipFillEl.value,
     );
     const selIds = renderer._selectedTipIds;
-    const hasSelection = selIds?.size > 0;
+    const selNodeIds = renderer.selectedNodeIds;
+    const hasSelection = selIds?.size > 0 || selNodeIds.size > 0;
     const legends = [
       { n: 1, key: legendRenderer._annotation },
       { n: 2, key: legendRenderer._annotation2 },
@@ -3394,7 +3447,14 @@ async function _initCore(root = document) {
         continue;
       }
       const values = new Set();
+      const isMutation = getEffectiveAnnotationType(renderer._annotationSchema?.get(key)) === 'mutation';
       for (const [id, node] of renderer.nodeMap) {
+        if (isMutation) {
+          // Mutation legends list parts of mutations and cover internal branches too.
+          if (!(node.isTip ? selIds.has(id) : selNodeIds.has(id))) continue;
+          for (const label of _mutationLegendLabels(node, key)) values.add(label);
+          continue;
+        }
         if (!node.isTip || !selIds.has(id)) continue;
         const v = node.annotations?.[key];
         if (v != null) values.add(v);

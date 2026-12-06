@@ -868,6 +868,8 @@ If the **Invert** {%- include 'btn.html', id: "btn-invert-selection" %} button i
 
 {% include 'figure.html', src: "images/liberia_only.png", alt: "EBOV tree with country legend", maxwidth: "80%", bg: "#EAE8E1" %}
 
+For a [mutation annotation](#mutation-annotations) the legend lists whatever the colour settings' **Apply to** option is set to — whole mutations, genes, ancestral or descendant states, state changes, or sites. Clicking a category selects every branch that has a mutation in that category: the internal node below each such branch is highlighted, and tips on matching terminal branches are selected. Hold Cmd (Ctrl) while clicking to add or remove a category from the current selection. The highlighted internal nodes are cleared as soon as the selection is changed in any other way.
+
 {% endtip %}
 
 ### Themes

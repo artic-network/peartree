@@ -16,6 +16,23 @@ import { buildFont, TYPEFACES } from '@artic-network/pearcore/typefaces.js';
  * a UI mode that ties the shape count and colour to a mutation annotation.
  * The renderer only needs the underlying shape.
  */
+/**
+ * A Set that reports every change.  The tip selection is held in one so that
+ * anything derived from it can tell when it has gone stale.
+ */
+class _TrackedSet extends Set {
+  constructor(values, onChange) {
+    super();
+    if (values) for (const v of values) super.add(v);
+    this._onChange = onChange;
+  }
+  add(v)    { this._onChange?.(); return super.add(v); }
+  delete(v) { this._onChange?.(); return super.delete(v); }
+  clear()   { this._onChange?.(); super.clear(); }
+}
+
+const _NO_IDS = new Set();
+
 function _baseBranchShape(shape) {
   return typeof shape === 'string' ? shape.replace(/^mutation-/, '') : shape;
 }
@@ -5190,6 +5207,29 @@ export class TreeRenderer {
       }
     }
 
+    // Pass 3.7 – highlighted internal nodes (same marker as the MRCA node).
+    for (const id of this.selectedNodeIds) {
+      if (id === this._mrcaNodeId) continue;
+      const sn = this.nodeMap.get(id);
+      if (!sn || sn.isTip) continue;
+      const snx     = this._wx(sn.x);
+      const sny     = this._wy(sn.y);
+      const markerR = Math.max(nodeR * this.selectedNodeGrowthFactor + this.selectedNodeGrowth, this.selectedNodeMinSize);
+      ctx.globalAlpha = this.selectedNodeStrokeOpacity;
+      ctx.beginPath();
+      ctx.arc(snx, sny, markerR, 0, Math.PI * 2);
+      ctx.strokeStyle = this.selectedNodeStrokeColor;
+      ctx.lineWidth   = this.selectedNodeStrokeWidth;
+      ctx.stroke();
+      ctx.lineWidth   = 1;
+      ctx.globalAlpha = this.selectedNodeFillOpacity;
+      ctx.beginPath();
+      ctx.arc(snx, sny, markerR, 0, Math.PI * 2);
+      ctx.fillStyle = this.selectedNodeFillColor;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+
     // Pass 4 – hovered node: always visible in nodes-mode, distinct colour, minimum size
     if (this._mode === 'nodes' && this._hoveredNodeId) {
       const hn = this.nodeMap.get(this._hoveredNodeId);
@@ -5366,6 +5406,33 @@ export class TreeRenderer {
 
     // chain[0] is the deepest common ancestor = MRCA.
     return chain[0];
+  }
+
+  // The tip selection is replaced and edited in place from many places; route
+  // it through a tracked Set so the highlighted-node set below can be dropped
+  // as soon as the selection changes in any way.
+  get _selectedTipIds() { return this.__selectedTipIds; }
+  set _selectedTipIds(values) {
+    this.__selectionVersion = (this.__selectionVersion ?? 0) + 1;
+    this.__selectedTipIds = new _TrackedSet(values, () => { this.__selectionVersion++; });
+  }
+
+  /**
+   * Highlight a set of internal nodes (e.g. those whose branch carries a
+   * mutation picked in a legend).  The highlight lasts until the tip selection
+   * next changes, so set the tip selection first.
+   * @param {Iterable<string>} ids
+   */
+  setSelectedNodeIds(ids) {
+    this._selectedNodeIds        = new Set(ids);
+    this._selectedNodeIdsVersion = this.__selectionVersion;
+    this._dirty = true;
+  }
+
+  /** The currently highlighted internal nodes (empty once the selection has changed). */
+  get selectedNodeIds() {
+    return this._selectedNodeIds && this._selectedNodeIdsVersion === this.__selectionVersion
+      ? this._selectedNodeIds : _NO_IDS;
   }
 
   /** Recompute and cache the MRCA node id based on the current selection. */
