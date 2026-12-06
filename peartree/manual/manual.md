@@ -790,6 +790,20 @@ For a catagorical data type then a number of discrete colour palettes are availa
 
 {% include 'dialog-colour-settings.html', annotation: "country", datatype: "categorical", palette: "Pastel", maxwidth: "320px", legend: "Colour settings for a categorical annotation (country), using the Pastel palette." %}
 
+For a [mutation annotation](#mutation-annotations) the dialog has an extra **Apply to** setting, which chooses the part of each mutation that the palette is applied to. Mutations that share that part share a colour, and the legend lists the distinct parts instead of every mutation:
+
+| Apply to | Description |
+|---|---|
+| **Whole mutation** | Each distinct mutation (e.g. `GP:A82V`) has its own colour. This is the default |
+| **Gene** | One colour per gene or protein prefix; mutations with no prefix are grouped as *(no gene)* |
+| **Ancestral state** | One colour per ancestral state (the letter before the site) |
+| **Descendant state** | One colour per descendant state (the letter after the site) |
+| **State change** | One colour per observed combination of ancestral and descendant state (e.g. `A→V`), wherever in the genome it occurs |
+| **Site (discrete)** | One colour per site, taken from a categorical palette in site order |
+| **Site (continuous)** | Sites are placed on a continuous gradient by position, from the lowest site to the highest |
+
+Choosing *Site (continuous)* switches the **Palette** list to the continuous gradients; the other options use the categorical palettes. Switching between the two resets the palette to the default for that kind.
+
 #### Managing Palettes
 
 Click **Manage Palettes** {%- include 'btn.html', id: "btn-manage-palettes" %} in the toolbar (also accessible using the **Palette Manager** button in the annotation Colour Settings dialog) to open the Palette Manager.

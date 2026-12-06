@@ -20,10 +20,10 @@
 import { getSequentialPalette,
          getCategoricalPalette,
          DEFAULT_CATEGORICAL_PALETTE, DEFAULT_SEQUENTIAL_PALETTE,
-         MISSING_DATA_COLOUR } from '@artic-network/pearcore/palettes.js';
+         MISSING_DATA_COLOUR, buildMutationColourScale } from '@artic-network/pearcore/palettes.js';
 import { dateToDecimalYear, isNumericType } from './phylograph.js';
 import { formatNumericAnnotationValue, formatDateLabelISO } from '@artic-network/pearcore/utils.js';
-import { isDiscreteAnnotationType, isContinuousAnnotationType } from '@artic-network/pearcore/annotation-utils.js';
+import { isDiscreteAnnotationType, isContinuousAnnotationType, getEffectiveAnnotationType } from '@artic-network/pearcore/annotation-utils.js';
 import { buildFont, TYPEFACES } from '@artic-network/pearcore/typefaces.js';
 
 export class LegendRenderer {
@@ -476,6 +476,17 @@ export class LegendRenderer {
     return text.slice(0, lo) + ellipsis;
   }
 
+  /** Colour scale for a mutation annotation (null for any other type). */
+  _mutationScale(key, def) {
+    if (getEffectiveAnnotationType(def) !== 'mutation') return null;
+    return buildMutationColourScale(
+      def.values || [],
+      this._scaleModeOverrides?.get(key) ?? '',
+      this._paletteOverrides?.get(key),
+      !!this._paletteReverseOverrides?.get(key),
+    );
+  }
+
   _isDiscreteListDef(def) {
     return def?.dataType === 'list'
       && (def.elementType?.dataType === 'categorical' || def.elementType?.dataType === 'ordinal')
@@ -505,7 +516,7 @@ export class LegendRenderer {
     let contentW = measure(def.label ?? key, true);
     if (isDiscreteAnnotationType(def)) {
       const SWATCH = Math.max(8, lfs);
-      for (const v of (def.values || [])) {
+      for (const v of (this._mutationScale(key, def)?.entries.map(e => e.label) ?? def.values ?? [])) {
         contentW = Math.max(contentW, SWATCH + 6 + measure(String(v)));
       }
     } else {
@@ -674,10 +685,15 @@ export class LegendRenderer {
       const values      = def.values || [];
       const basePalette = getCategoricalPalette(paletteName);
       const palette     = isReversed ? [...basePalette].reverse() : basePalette;
-      const colourMap   = new Map(values.map((v, i) => [v, palette[i % palette.length]]));
+      // A mutation annotation may be coloured by one part of the mutation
+      // (gene, state or site); the rows are then the distinct parts.
+      const mutScale    = this._mutationScale(key, def);
+      const colourMap   = mutScale
+        ? new Map(mutScale.entries.map(e => [e.label, e.colour]))
+        : new Map(values.map((v, i) => [v, palette[i % palette.length]]));
       const SWATCH   = Math.max(8, lfs);
       const ROW_H    = Math.max(SWATCH + 4, lfs + 4);
-      const vals     = def.values || [];
+      const vals     = mutScale ? mutScale.entries.map(e => e.label) : (def.values || []);
       const n        = vals.length;
       const avail    = maxY - y;
       // If all rows fit at natural height use ROW_H; otherwise compress to fit them all,

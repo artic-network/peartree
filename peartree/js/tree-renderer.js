@@ -6,9 +6,9 @@ import { computeLayoutFromGraph } from './tree-utils.js';
 import { dateToDecimalYear, isNumericType, TreeCalibration } from './phylograph.js';
 import { getSequentialPalette, getCategoricalPalette, lerpSequential,
          DEFAULT_CATEGORICAL_PALETTE, DEFAULT_SEQUENTIAL_PALETTE,
-         MISSING_DATA_COLOUR } from '@artic-network/pearcore/palettes.js';
+         MISSING_DATA_COLOUR, buildMutationColourScale } from '@artic-network/pearcore/palettes.js';
 import { formatNumericAnnotationValue } from '@artic-network/pearcore/utils.js';
-import { isDiscreteAnnotationType, isContinuousAnnotationType } from '@artic-network/pearcore/annotation-utils.js';
+import { isDiscreteAnnotationType, isContinuousAnnotationType, getEffectiveAnnotationType } from '@artic-network/pearcore/annotation-utils.js';
 import { buildFont, TYPEFACES } from '@artic-network/pearcore/typefaces.js';
 
 /**
@@ -1649,7 +1649,17 @@ export class TreeRenderer {
     }
 
     const scale = new Map();
-    if (isDiscreteAnnotationType(def)) {
+    if (getEffectiveAnnotationType(def) === 'mutation') {
+      // The palette may be applied to the whole mutation or to one part of it
+      // (gene, state or site); either way each distinct mutation gets an entry.
+      const { colours } = buildMutationColourScale(
+        def.values || [],
+        this._annotationScaleModes.get(key) ?? '',
+        this._annotationPaletteOverrides.get(key),
+        !!this._annotationPaletteReverses.get(key),
+      );
+      for (const [v, c] of colours) scale.set(v, c);
+    } else if (isDiscreteAnnotationType(def)) {
       const paletteName = this._annotationPaletteOverrides.get(key);
       const palette = getCategoricalPalette(paletteName);
       const colours = this._annotationPaletteReverses.get(key) ? [...palette].reverse() : palette;

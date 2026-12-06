@@ -12,7 +12,8 @@ import { CATEGORICAL_PALETTES, SEQUENTIAL_PALETTES,
          DEFAULT_CATEGORICAL_PALETTE, DEFAULT_SEQUENTIAL_PALETTE,
          getCategoricalPalette, getSequentialPalette,
          setUserCategoricalPalettes, setUserSequentialPalettes,
-         allCategoricalPalettes, allSequentialPalettes } from '@artic-network/pearcore/palettes.js';
+         allCategoricalPalettes, allSequentialPalettes,
+         MUTATION_COLOUR_MODES, mutationModeIsContinuous } from '@artic-network/pearcore/palettes.js';
 import { createAnnotImporter } from '@artic-network/pearcore/annotation-io.js';
 import { createAnnotCurator  } from '@artic-network/pearcore/annotation-manager.js';
 import { coerceNumericAnnotationValues, isNumericAnnotationToken,
@@ -603,6 +604,8 @@ async function _initCore(root = document) {
   const annotConfigPaletteReverse = $('annot-config-palette-reverse');
   const annotConfigPalettePreview = $('annot-config-palette-preview');
   const annotConfigScaleRow      = $('annot-config-scale-row');
+  const annotConfigMutationRow    = $('annot-config-mutation-row');
+  const annotConfigMutationSelect = $('annot-config-mutation-select');
   const annotConfigScaleSelect   = $('annot-config-scale-select');
   const tipLabelShapeExtraSectionEls    = Array.from({length: EXTRA_SHAPE_COUNT}, (_, i) => $(`tip-label-shape-${i + 2}-section`));
   const tipLabelShapeExtraDetailEls     = Array.from({length: EXTRA_SHAPE_COUNT}, (_, i) => $(`tip-label-shape-${i + 2}-detail`));
@@ -1098,22 +1101,28 @@ async function _initCore(root = document) {
       }
       annotConfigInfo.innerHTML = lines.join('<br>');
     }
-    // Populate palette select
-    if (annotConfigPaletteSelect) {
-      const isCat = isDiscreteAnnotationType(def);
-      const palettes = isCat ? allCategoricalPalettes() : allSequentialPalettes();
-      const defPal   = isCat ? DEFAULT_CATEGORICAL_PALETTE : DEFAULT_SEQUENTIAL_PALETTE;
-      const stored   = annotationPalettes.get(key) ?? defPal;
-      const isRev    = !!annotationPaletteReverses.get(key);
-      annotConfigPaletteSelect.innerHTML = '';
-      for (const name of Object.keys(palettes)) {
-        const opt = document.createElement('option');
-        opt.value = name; opt.textContent = name;
-        annotConfigPaletteSelect.appendChild(opt);
+    // Mutation annotations: which part of the mutation the palette applies to.
+    const isMutation = !!def && getEffectiveAnnotationType(def) === 'mutation';
+    if (annotConfigMutationRow && annotConfigMutationSelect) {
+      annotConfigMutationRow.style.display = isMutation ? '' : 'none';
+      if (isMutation) {
+        if (annotConfigMutationSelect.options.length === 0) {
+          for (const { value, label } of MUTATION_COLOUR_MODES) {
+            const opt = document.createElement('option');
+            opt.value = value; opt.textContent = label;
+            annotConfigMutationSelect.appendChild(opt);
+          }
+        }
+        // The Gene option only makes sense when some mutation has a gene prefix.
+        const hasGene = (def.values || []).some(v => String(v).includes(':'));
+        const mode = annotationScaleModes.get(key) ?? '';
+        for (const opt of annotConfigMutationSelect.options) {
+          if (opt.value === 'mutation-gene') opt.disabled = !hasGene && mode !== 'mutation-gene';
+        }
+        annotConfigMutationSelect.value = MUTATION_COLOUR_MODES.some(m => m.value === mode) ? mode : '';
       }
-      annotConfigPaletteSelect.value = [...annotConfigPaletteSelect.options].some(o => o.value === stored) ? stored : defPal;
-      if (annotConfigPaletteReverse) annotConfigPaletteReverse.checked = isRev;
     }
+    _populateAnnotConfigPalette(key, def);
     // Show/populate scale mode row only for numeric annotations
     if (annotConfigScaleRow && annotConfigScaleSelect) {
       const isNumeric = def && (isNumericType(def.dataType) || isContinuousAnnotationType(def));
@@ -1123,12 +1132,37 @@ async function _initCore(root = document) {
         annotConfigScaleSelect.value = [...annotConfigScaleSelect.options].some(o => o.value === sm) ? sm : '';
       }
     }
-    // Render palette preview
-    {
-      const isCat = isDiscreteAnnotationType(def);
-      _renderAnnotConfigPreview(annotConfigPaletteSelect?.value ?? '', isCat, !!annotConfigPaletteReverse?.checked);
-    }
     annotConfigOverlay?.classList.add('open');
+  }
+
+  /**
+   * True when `key` takes a categorical palette.  A mutation annotation does,
+   * except when coloured by site on a continuous scale.
+   */
+  function _annotUsesCategoricalPalette(key, def) {
+    if (!isDiscreteAnnotationType(def)) return false;
+    if (getEffectiveAnnotationType(def) === 'mutation' &&
+        mutationModeIsContinuous(annotationScaleModes.get(key) ?? '')) return false;
+    return true;
+  }
+
+  /** Fill the colour-config modal's palette selector and preview for `key`. */
+  function _populateAnnotConfigPalette(key, def) {
+    if (!annotConfigPaletteSelect) return;
+    const isCat    = _annotUsesCategoricalPalette(key, def);
+    const palettes = isCat ? allCategoricalPalettes() : allSequentialPalettes();
+    const defPal   = isCat ? DEFAULT_CATEGORICAL_PALETTE : DEFAULT_SEQUENTIAL_PALETTE;
+    const stored   = annotationPalettes.get(key) ?? defPal;
+    const isRev    = !!annotationPaletteReverses.get(key);
+    annotConfigPaletteSelect.innerHTML = '';
+    for (const name of Object.keys(palettes)) {
+      const opt = document.createElement('option');
+      opt.value = name; opt.textContent = name;
+      annotConfigPaletteSelect.appendChild(opt);
+    }
+    annotConfigPaletteSelect.value = [...annotConfigPaletteSelect.options].some(o => o.value === stored) ? stored : defPal;
+    if (annotConfigPaletteReverse) annotConfigPaletteReverse.checked = isRev;
+    _renderAnnotConfigPreview(annotConfigPaletteSelect.value, isCat, isRev);
   }
 
   /**
@@ -8204,7 +8238,7 @@ async function _initCore(root = document) {
     // Update palette preview
     const schema = renderer?._annotationSchema;
     const def    = schema?.get(_annotConfigKey);
-    const isCat  = isDiscreteAnnotationType(def);
+    const isCat  = _annotUsesCategoricalPalette(_annotConfigKey, def);
     _renderAnnotConfigPreview(annotConfigPaletteSelect.value, isCat, !!annotationPaletteReverses.get(_annotConfigKey));
   });
 
@@ -8217,13 +8251,32 @@ async function _initCore(root = document) {
     rttChart?.notifyStyleChange?.();
     const schema = renderer?._annotationSchema;
     const def    = schema?.get(_annotConfigKey);
-    const isCat  = isDiscreteAnnotationType(def);
+    const isCat  = _annotUsesCategoricalPalette(_annotConfigKey, def);
     _renderAnnotConfigPreview(annotConfigPaletteSelect?.value ?? '', isCat, !!annotConfigPaletteReverse.checked);
   });
 
   annotConfigScaleSelect?.addEventListener('change', () => {
     if (!_annotConfigKey || _annotConfigKey === 'user_colour') return;
     _handleScaleModeChange(_annotConfigKey, annotConfigScaleSelect.value);
+  });
+
+  // Mutation annotations: choose the part of the mutation the palette applies to.
+  annotConfigMutationSelect?.addEventListener('change', () => {
+    const key = _annotConfigKey;
+    if (!key || key === 'user_colour') return;
+    const def = renderer?._annotationSchema?.get(key);
+    const wasCat = _annotUsesCategoricalPalette(key, def);
+    _handleScaleModeChange(key, annotConfigMutationSelect.value);
+    // Moving between discrete and continuous colouring changes the kind of
+    // palette, so the stored palette no longer applies: fall back to the default.
+    if (_annotUsesCategoricalPalette(key, def) !== wasCat) {
+      annotationPalettes.delete(key);
+      annotationPaletteReverses.delete(key);
+      renderer?.setAnnotationPalette(key, null);
+      legendRenderer?.draw();
+      saveSettings();
+    }
+    _populateAnnotConfigPalette(key, def);
   });
 
   $('annot-config-close')?.addEventListener('click', () => annotConfigOverlay?.classList.remove('open'));

@@ -434,10 +434,15 @@ export function buildGraphicSVG(ctx, fullTree = false, transparent = false) {
 
     if (isDiscreteAnnotationType(def)) {
       const paletteName = lr._paletteOverrides?.get(key);
-      const colourMap   = buildCategoricalColourMap(def.values || [], paletteName);
+      // Mutation annotations take their rows and colours from the legend
+      // renderer, so the export matches the on-screen legend.
+      const mutScale    = lr._mutationScale?.(key, def) ?? null;
+      const colourMap   = mutScale
+        ? new Map(mutScale.entries.map(e => [e.label, e.colour]))
+        : buildCategoricalColourMap(def.values || [], paletteName);
       const SWATCH = Math.max(8, lfs);
       const ROW_H  = Math.max(SWATCH + 4, lfs + 4);
-      (def.values || []).forEach((val) => {
+      (mutScale ? mutScale.entries.map(e => e.label) : (def.values || [])).forEach((val) => {
         if (ly + SWATCH > maxY) return;
         const colour = colourMap.get(val) ?? MISSING_DATA_COLOUR;
         out.push(`<rect x="${lx + L}" y="${ly}" width="${SWATCH}" height="${SWATCH}" fill="${esc(colour)}"/>`);

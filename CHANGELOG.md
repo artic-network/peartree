@@ -8,6 +8,7 @@
   - Mutations are ordered by gene, then site (as a number), then ancestral state, then descendant state, in legends and anywhere else their values are listed.
   - They are marked as branch annotations automatically, and can be shown as Branch Labels and Branch Shapes (one shape per mutation).
   - Branch Shapes gain *Mutations (Rectangle)* and *Mutations (Ellipse)* options when the tree has mutation annotations. A **Mutations** selector then chooses the annotation, which sets the number of shapes and, by default, their colour. Shape rows 2–4 work the same way.
+  - The colour settings for a mutation annotation have an **Apply to** option: colour by the whole mutation, the gene, the ancestral state, the descendant state, the state change (each observed ancestral→descendant pair), or the site (as discrete categories or on a continuous gradient). Legends list the chosen part.
   - Delimited text such as `A82V;T12I` in an imported CSV column is read as a list of mutations.
   - Rerooting reverses the mutations on branches whose direction changes (`A82V` becomes `V82A`), and keeps the mutations on the old root branch.
   - Filters using `=`, `!=`, *in* and *not in* now match individual elements of list annotations.
