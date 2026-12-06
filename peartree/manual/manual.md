@@ -696,6 +696,8 @@ When the tree has one or more [mutation annotations](#mutation-annotations), the
 
 The remaining controls work as before. Hover over a shape to see which mutation it represents. Hold **Alt** (**Option** on macOS) while hovering for a fuller pop-up: the gene, site, state change, the branch the mutation is on, and the total number of times the mutation occurs in the tree (and how many mutations there are at that site). The colour swatch appears beside whichever part the palette is applied to.
 
+**Focusing on mutations.** Click a mutation shape to focus on its category — the whole mutation, or its gene, state, state change or site, according to the **Apply to** colour setting. Shapes in that category keep their palette colour, and every other shape of that annotation switches to the User Colour (the colour painted on its node, or the shape's **Colour** where none has been painted). Hold Cmd (Ctrl) and click to add another category, or to remove one already in focus. Clicking a category in the annotation's legend does the same. Click anywhere on the tree away from a mutation shape to clear the focus.
+
 {% tip %}
 Shape rows 2–4 can be enabled to show several branch annotations at once. Each row can be a mutation shape for another mutation annotation, or an ordinary shape for any other annotation.
 {% endtip %}

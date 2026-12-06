@@ -6,7 +6,7 @@ import { computeLayoutFromGraph } from './tree-utils.js';
 import { dateToDecimalYear, isNumericType, TreeCalibration } from './phylograph.js';
 import { getSequentialPalette, getCategoricalPalette, lerpSequential,
          DEFAULT_CATEGORICAL_PALETTE, DEFAULT_SEQUENTIAL_PALETTE,
-         MISSING_DATA_COLOUR, buildMutationColourScale } from '@artic-network/pearcore/palettes.js';
+         MISSING_DATA_COLOUR, buildMutationColourScale, mutationPartLabel } from '@artic-network/pearcore/palettes.js';
 import { formatNumericAnnotationValue } from '@artic-network/pearcore/utils.js';
 import { isDiscreteAnnotationType, isContinuousAnnotationType, getEffectiveAnnotationType } from '@artic-network/pearcore/annotation-utils.js';
 import { buildFont, TYPEFACES } from '@artic-network/pearcore/typefaces.js';
@@ -227,6 +227,8 @@ export class TreeRenderer {
     this._fitLabelsMode   = false;
     this._labelsWereVisible = null;  // tracks label visibility for horizontal-scale recalc
     this._shiftHeld       = false;   // true while Shift key is held
+    this._mutationFocus = null;       // { key, labels:Set } — see toggleMutationFocus()
+    this._onMutationFocusChange = null;
     this._altHeld         = false;   // true while Alt/Option key is held (tooltip trigger)
     this._hypFocusScreenY = null;    // screen-Y focus for hyperbolic-stretch mode (persistent)
     this._hypStrength     = 0;       // 0..1 blend factor (animated)
@@ -1439,6 +1441,7 @@ export class TreeRenderer {
    */
   setAnnotationSchema(schema) {
     this._annotationSchema = schema;
+    if (this._mutationFocus && !this._isMutationKey(this._mutationFocus.key)) this.clearMutationFocus();
     if (this._tipColourBy)            this._tipColourScale            = this._buildColourScale(this._tipColourBy);
     if (this._nodeColourBy)           this._nodeColourScale           = this._buildColourScale(this._nodeColourBy);
     if (this._branchColourBy)         this._branchColourScale         = this._buildColourScale(this._branchColourBy);
@@ -1629,6 +1632,8 @@ export class TreeRenderer {
     } else {
       this._annotationScaleModes.delete(key);
     }
+    // The focused categories belong to the previous way of colouring.
+    if (this._mutationFocus?.key === key) this.clearMutationFocus();
     if (this._tipColourBy            === key) this._tipColourScale            = this._buildColourScale(key);
     if (this._nodeColourBy           === key) this._nodeColourScale           = this._buildColourScale(key);
     if (this._branchColourBy         === key) this._branchColourScale         = this._buildColourScale(key);
@@ -4076,7 +4081,7 @@ export class TreeRenderer {
                 ? (set.colourValueFn?.(colourValue) ?? set.color)
                 : (set.colourFn(node) ?? set.color))
             : set.color) || this._branchShapeColor;
-          ctx.fillStyle = fillColor;
+          ctx.fillStyle = this._branchShapeFocusColour(set, node, elementValue) ?? fillColor;
           if (set.shape === 'ellipse') {
             ctx.beginPath();
             ctx.ellipse(x + shapeW / 2, y, shapeW / 2, shapeH / 2, 0, 0, Math.PI * 2);
@@ -5417,6 +5422,77 @@ export class TreeRenderer {
     this.__selectedTipIds = new _TrackedSet(values, () => { this.__selectionVersion++; });
   }
 
+  // ── Mutation focus ────────────────────────────────────────────────────────
+  // Picking a mutation category (by clicking a mutation shape or a legend row)
+  // keeps the palette colour on the mutation shapes in that category and draws
+  // all other shapes of that annotation in the User Colour.  A category is
+  // whatever the annotation's palette is applied to: the whole mutation, gene,
+  // state, state change or site.
+
+  /** True when `key` names a mutation annotation (single-valued or a list). */
+  _isMutationKey(key) {
+    return !!key && getEffectiveAnnotationType(this._annotationSchema?.get(key)) === 'mutation';
+  }
+
+  /** The focused categories of annotation `key`, or null when it has no focus. */
+  mutationFocusLabels(key) {
+    return this._mutationFocus?.key === key ? this._mutationFocus.labels : null;
+  }
+
+  /**
+   * Focus on one category of a mutation annotation.  With `additive` the
+   * category is added to (or, if already there, removed from) the current
+   * focus on the same annotation; otherwise it replaces the focus.
+   */
+  toggleMutationFocus(key, label, additive = false) {
+    if (!key || label == null) return;
+    const cur = this._mutationFocus;
+    if (additive && cur && cur.key === key) {
+      const labels = new Set(cur.labels);
+      if (labels.has(label)) labels.delete(label); else labels.add(label);
+      this._mutationFocus = labels.size > 0 ? { key, labels } : null;
+    } else {
+      this._mutationFocus = { key, labels: new Set([label]) };
+    }
+    this._dirty = true;
+    this._onMutationFocusChange?.();
+  }
+
+  clearMutationFocus() {
+    if (!this._mutationFocus) return;
+    this._mutationFocus = null;
+    this._dirty = true;
+    this._onMutationFocusChange?.();
+  }
+
+  /**
+   * Fill colour for one branch shape while a mutation focus is active, or null
+   * when the focus does not apply to it (no focus, or the shape set does not
+   * draw the focused annotation) and the ordinary colour should be used.
+   * @param {object} set           shape set ({countBy, color})
+   * @param {object} node          node whose branch the shape is on
+   * @param {any}    elementValue  the mutation the shape stands for
+   */
+  _branchShapeFocusColour(set, node, elementValue) {
+    const focus = this._mutationFocus;
+    if (!focus || set.countBy !== focus.key || elementValue == null) return null;
+    const key  = focus.key;
+    const mode = this._annotationScaleModes.get(key) ?? '';
+    if (focus.labels.has(mutationPartLabel(elementValue, mode))) {
+      // In focus: the annotation's palette colour, whatever the set's Colour by.
+      const def = this._annotationSchema?.get(key);
+      const sig = `${key}|${mode}|${this._annotationPaletteOverrides.get(key) ?? ''}|${!!this._annotationPaletteReverses.get(key)}`;
+      const memo = this._mutationFocusScale;
+      if (!memo || memo.sig !== sig || memo.values !== def?.values) {
+        this._mutationFocusScale = { sig, values: def?.values, scale: this._buildColourScale(key) };
+      }
+      return this._colourFromScale(elementValue, this._mutationFocusScale.scale);
+    }
+    // Out of focus: the User Colour painted on the node, else the shape colour.
+    const user = node.annotations?.user_colour;
+    return (user != null && user !== '' && user !== '?') ? user : (set.color || this._branchShapeColor);
+  }
+
   /**
    * Highlight a set of internal nodes (e.g. those whose branch carries a
    * mutation picked in a legend).  The highlight lasts until the tip selection
@@ -5725,6 +5801,17 @@ export class TreeRenderer {
       const rect = canvas.getBoundingClientRect();
       const mx   = e.clientX - rect.left;
       const my   = e.clientY - rect.top;
+
+      // Mutation shapes: clicking one focuses on its category (Cmd/Ctrl-click
+      // adds or removes a category); a click anywhere else clears the focus.
+      const mutShapeHit = this._findBranchShapeAtScreen(mx, my);
+      if (mutShapeHit && mutShapeHit.value != null && this._isMutationKey(mutShapeHit.key)) {
+        const mode = this._annotationScaleModes.get(mutShapeHit.key) ?? '';
+        this.toggleMutationFocus(mutShapeHit.key, mutationPartLabel(mutShapeHit.value, mode),
+          e.metaKey || e.ctrlKey);
+        return;
+      }
+      this.clearMutationFocus();
 
       // Branches mode: fix a branch selection point or clear it.
       if (this._mode === 'branches') {

@@ -3318,6 +3318,8 @@ async function _initCore(root = document) {
       for (const id of tipIds)  { if (allSelected) tips.delete(id);  else tips.add(id); }
       for (const id of nodeIds) { if (allSelected) nodes.delete(id); else nodes.add(id); }
     }
+    // Keep the palette colour on this category's shapes; the rest go to User Colour.
+    renderer.toggleMutationFocus(key, value, additive);
     renderer._selectedTipIds = tips;
     renderer.setSelectedNodeIds(nodes);   // after the tip selection, which resets it
     renderer._mrcaNodeId = null;
@@ -3325,6 +3327,8 @@ async function _initCore(root = document) {
     renderer._dirty = true;
     return true;
   }
+
+  renderer._onMutationFocusChange = () => _syncLegendSelection();
 
   // Clicking a categorical legend entry selects all tips with that annotation value.
   legendRenderer.onCategoryClick = (value, additive) => {
@@ -3442,11 +3446,13 @@ async function _initCore(root = document) {
       { n: 4, key: legendRenderer._annotation4 },
     ];
     for (const { n, key } of legends) {
-      if (!key || !hasSelection) {
+      // Categories in a mutation focus are shown as selected in the legend.
+      const focusLabels = key ? renderer.mutationFocusLabels?.(key) : null;
+      if (!key || (!hasSelection && !focusLabels)) {
         legendRenderer.setSelectedValues(n, null);
         continue;
       }
-      const values = new Set();
+      const values = new Set(focusLabels ?? []);
       const isMutation = getEffectiveAnnotationType(renderer._annotationSchema?.get(key)) === 'mutation';
       for (const [id, node] of renderer.nodeMap) {
         if (isMutation) {

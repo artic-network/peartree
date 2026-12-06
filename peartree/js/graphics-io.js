@@ -934,6 +934,8 @@ export function buildGraphicSVG(ctx, fullTree = false, transparent = false) {
                 fillColor = set.colourFn(node) ?? fillColor;
               }
             }
+            // A mutation focus overrides the colour, as on screen.
+            fillColor = renderer._branchShapeFocusColour?.(set, node, elementValue) ?? fillColor;
             const title = countValues
               ? `<title>${esc(String(elementValue))}</title>`
               : '';
