@@ -694,7 +694,7 @@ When the tree has one or more [mutation annotations](#mutation-annotations), the
 | Mutations | The mutation annotation to draw. Appears at the top of the controls, and replaces **No.** |
 | Colour by | Moves up to sit under **Mutations**, and offers only *Theme* (the fixed **Colour**), *User Colour*, or the chosen mutation annotation. Choosing a mutation annotation sets this to that annotation, so each distinct mutation gets its own colour |
 
-The remaining controls work as before. Hover over a shape to see which mutation it represents.
+The remaining controls work as before. Hover over a shape to see which mutation it represents. Hold **Alt** (**Option** on macOS) while hovering for a fuller pop-up: the gene, site, state change, the branch the mutation is on, and the total number of times the mutation occurs in the tree (and how many mutations there are at that site). The colour swatch appears beside whichever part the palette is applied to.
 
 {% tip %}
 Shape rows 2–4 can be enabled to show several branch annotations at once. Each row can be a mutation shape for another mutation annotation, or an ordinary shape for any other annotation.

@@ -18,7 +18,7 @@ import { createAnnotImporter } from '@artic-network/pearcore/annotation-io.js';
 import { createAnnotCurator  } from '@artic-network/pearcore/annotation-manager.js';
 import { coerceNumericAnnotationValues, isNumericAnnotationToken,
          getEffectiveAnnotationType, isDiscreteAnnotationType, isContinuousAnnotationType,
-         splitMutationString, refreshMutationValues } from '@artic-network/pearcore/annotation-utils.js';
+         splitMutationString, refreshMutationValues, parseMutation } from '@artic-network/pearcore/annotation-utils.js';
 import { createFilterControl } from './filter-control.js';
 import { createFilterManager } from './filter-manager.js';
 import { createPaletteManager } from '@artic-network/pearcore/palette-manager.js';
@@ -4373,6 +4373,66 @@ async function _initCore(root = document) {
       return String(val);
     }
 
+    // How often the hovered mutation, and its site, occur across the tree.
+    // Recomputed only when the hovered mutation or the tree changes.
+    let _mutCountMemo = null;
+    function _mutationCounts(key, value, mutation) {
+      // Count over the whole tree, not just the nodes currently laid out
+      // (a subtree view or hidden tips would otherwise undercount).
+      const nodes = graph?.nodes ?? [...renderer.nodeMap.values()];
+      if (_mutCountMemo && _mutCountMemo.key === key && _mutCountMemo.value === value &&
+          _mutCountMemo.nodes === nodes) return _mutCountMemo;
+      let same = 0, site = 0;
+      for (const n of nodes) {
+        const raw = n.annotations?.[key];
+        if (raw == null || raw === '' || raw === '?') continue;
+        for (const v of (Array.isArray(raw) ? raw : [raw])) {
+          if (v === value) same++;
+          const m = parseMutation(v);
+          if (m && m.pos === mutation.pos && m.gene.toUpperCase() === mutation.gene.toUpperCase()) site++;
+        }
+      }
+      _mutCountMemo = { key, value, nodes, same, site };
+      return _mutCountMemo;
+    }
+
+    /**
+     * Tooltip body for a mutation shape: the parts of the mutation, the branch
+     * it is on and how often it occurs.  The colour swatch is shown against the
+     * part the annotation's palette is applied to (see the colour settings'
+     * "Apply to" option), or in the header when it applies to the whole mutation.
+     */
+    function _mutationTooltipHTML(node, key, def, value, mutation, shapeColour) {
+      const mode = annotationScaleModes.get(key) ?? '';
+      // The shape's own colour when it is coloured by this annotation; otherwise
+      // the colour the annotation's palette gives this mutation.
+      const colour = shapeColour
+        ?? renderer._colourFromScale(value, renderer._buildColourScale(key));
+      const sw = on => (on && colour) ? `<span class="pt-tt-colour-swatch" style="background:${colour}"></span>` : '';
+      const row = (label, text, on = false) =>
+        `<div class="pt-tt-row"><span class="pt-tt-label">${label}</span><span class="pt-tt-value">${sw(on)}${_esc(String(text))}</span></div>`;
+      const from = mutation.from.toUpperCase(), to = mutation.to.toUpperCase();
+      const state = c => c === '*' ? '* (stop)' : c === '-' ? '- (gap)' : c;
+
+      let html = `<div class="pt-tt-name">${sw(!mode)}${_esc(String(value))}</div>`;
+      html += row('Annotation', def?.label ?? key);
+      if (mutation.gene) html += row('Gene', mutation.gene, mode === 'mutation-gene');
+      html += row('Site', mutation.pos, mode === 'mutation-site' || mode === 'mutation-site-continuous');
+      html += row('Change', `${state(from)} → ${state(to)}`,
+        mode === 'mutation-change' || mode === 'mutation-ancestral' || mode === 'mutation-descendant');
+
+      if (node.isTip) {
+        html += row('Branch', `tip ${node.name ?? node.id}`);
+      } else {
+        const nTips = renderer._getDescendantTipIds?.(node.id)?.length;
+        html += row('Branch', nTips != null ? `internal, ${nTips} tips below` : 'internal');
+      }
+      const { same, site } = _mutationCounts(key, value, mutation);
+      html += row('Occurrences', same);
+      if (site > same) html += row('At this site', site);
+      return html;
+    }
+
     function _showTooltip(node, cx, cy) {
       if (!tooltipEl || !node) return;
       const isTip    = node.isTip;
@@ -4398,8 +4458,15 @@ async function _initCore(root = document) {
             ? renderer._branchShapeColourForValue(value)
             : renderer._branchShapeExtraColourForValue(setIndex - 1, value);
         }
-        const swatch = colour ? `<span class="pt-tt-colour-swatch" style="background:${colour}"></span>` : '';
-        html += `<div class="pt-tt-row"><span class="pt-tt-label">${def?.label ?? key}</span><span class="pt-tt-value">${swatch}${_fmt(value, def?.elementType)}</span></div>`;
+        const mutation = renderer._altHeld && getEffectiveAnnotationType(def) === 'mutation'
+          ? parseMutation(value) : null;
+        if (mutation) {
+          // Alt/Option over a mutation shape: full details of the mutation.
+          html = _mutationTooltipHTML(node, key, def, value, mutation, colour);
+        } else {
+          const swatch = colour ? `<span class="pt-tt-colour-swatch" style="background:${colour}"></span>` : '';
+          html += `<div class="pt-tt-row"><span class="pt-tt-label">${def?.label ?? key}</span><span class="pt-tt-value">${swatch}${_fmt(value, def?.elementType)}</span></div>`;
+        }
         tooltipEl.innerHTML = html;
       }
 

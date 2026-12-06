@@ -10,6 +10,7 @@
   - Branch Shapes gain *Mutations (Rectangle)* and *Mutations (Ellipse)* options when the tree has mutation annotations. A **Mutations** selector then chooses the annotation, which sets the number of shapes and, by default, their colour. Shape rows 2–4 work the same way.
   - The colour settings for a mutation annotation have an **Apply to** option: colour by the whole mutation, the gene, the ancestral state, the descendant state, the state change (each observed ancestral→descendant pair), or the site (as discrete categories or on a continuous gradient). Legends list the chosen part.
   - Clicking a category in the legend of a mutation annotation selects every branch with a matching mutation: internal nodes are highlighted and tips are selected. The category is whatever the legend is showing (whole mutation, gene, state, state change or site).
+  - Holding Alt/Option while hovering over a mutation shape shows a pop-up with the mutation's gene, site, state change, the branch it is on and how many times it occurs in the tree, with the palette colour shown against the part being coloured.
   - Delimited text such as `A82V;T12I` in an imported CSV column is read as a list of mutations.
   - Rerooting reverses the mutations on branches whose direction changes (`A82V` becomes `V82A`), and keeps the mutations on the old root branch.
   - Filters using `=`, `!=`, *in* and *not in* now match individual elements of list annotations.

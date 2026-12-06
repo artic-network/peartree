@@ -3977,8 +3977,8 @@ export class TreeRenderer {
 
   _drawBranchShapes(yWorldMin, yWorldMax) {
     if (!this.nodes) return;
-    if (this._branchShape === 'off') return;
     this._branchShapeHitRegions = [];
+    if (this._branchShape === 'off') return;
 
     const ctx = this.ctx;
     const baseShape = this._branchShape;
@@ -5231,7 +5231,7 @@ export class TreeRenderer {
     }
 
     // Pass 4 – hovered node: always visible in nodes-mode, distinct colour, minimum size
-    if (this._mode === 'nodes' && this._hoveredNodeId) {
+    if (this._mode === 'nodes' && this._hoveredNodeId && !this._hoveredBranchShapeKey) {
       const hn = this.nodeMap.get(this._hoveredNodeId);
       if (hn) {
         const hx           = this._wx(hn.x);
@@ -5912,12 +5912,26 @@ export class TreeRenderer {
         } else {
           const hovered   = this._findNodeAtScreen(mx, my);
           const shapeHit  = this._findLabelShapeAtScreen(mx, my);
+          // A branch shape (e.g. a mutation) under the pointer is reported in
+          // this mode too, unless a node or label shape is there.
+          const branchShapeHit = (hovered || shapeHit) ? null : this._findBranchShapeAtScreen(mx, my);
           // Shape hit takes priority for node id (and adds shape index).
-          const newId       = shapeHit ? shapeHit.nodeId : (hovered ? hovered.id : null);
+          const newId       = shapeHit ? shapeHit.nodeId
+                            : hovered ? hovered.id
+                            : (branchShapeHit ? branchShapeHit.nodeId : null);
           const newShapeIdx = shapeHit ? shapeHit.shapeIdx : null;
-          if (newId !== this._hoveredNodeId || newShapeIdx !== this._hoveredShapeIdx) {
+          const newBranchShapeValue = branchShapeHit?.value ?? null;
+          const newBranchShapeKey   = branchShapeHit?.key ?? null;
+          const newBranchShapeSet   = branchShapeHit?.setIndex ?? null;
+          if (newId !== this._hoveredNodeId || newShapeIdx !== this._hoveredShapeIdx ||
+              newBranchShapeValue !== this._hoveredBranchShapeValue ||
+              newBranchShapeKey !== this._hoveredBranchShapeKey ||
+              newBranchShapeSet !== this._hoveredBranchShapeSetIndex) {
             this._hoveredNodeId   = newId;
             this._hoveredShapeIdx = newShapeIdx;
+            this._hoveredBranchShapeValue    = newBranchShapeValue;
+            this._hoveredBranchShapeKey      = newBranchShapeKey;
+            this._hoveredBranchShapeSetIndex = newBranchShapeSet;
             this.canvas.style.cursor = newId
               ? (this._spaceDown ? 'grab' : 'pointer')
               : (this._spaceDown ? 'grab' : 'default');
