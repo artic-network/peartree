@@ -16,7 +16,8 @@ import { CATEGORICAL_PALETTES, SEQUENTIAL_PALETTES,
 import { createAnnotImporter } from '@artic-network/pearcore/annotation-io.js';
 import { createAnnotCurator  } from '@artic-network/pearcore/annotation-manager.js';
 import { coerceNumericAnnotationValues, isNumericAnnotationToken,
-         getEffectiveAnnotationType, isDiscreteAnnotationType, isContinuousAnnotationType } from '@artic-network/pearcore/annotation-utils.js';
+         getEffectiveAnnotationType, isDiscreteAnnotationType, isContinuousAnnotationType,
+         splitMutationString, refreshMutationValues } from '@artic-network/pearcore/annotation-utils.js';
 import { createFilterControl } from './filter-control.js';
 import { createFilterManager } from './filter-manager.js';
 import { createPaletteManager } from '@artic-network/pearcore/palette-manager.js';
@@ -933,7 +934,7 @@ async function _initCore(root = document) {
     if (annotConfigInfo) {
       const lines = [];
       if (def) {
-        const typeLabels = { real: 'Continuous', integer: 'Integer', proportion: 'Proportion', percentage: 'Percentage', categorical: 'Categorical', ordinal: 'Ordinal', date: 'Date', list: 'List' };
+        const typeLabels = { real: 'Continuous', integer: 'Integer', proportion: 'Proportion', percentage: 'Percentage', categorical: 'Categorical', ordinal: 'Ordinal', mutation: 'Mutation', date: 'Date', list: 'List' };
         const effectiveType = getEffectiveAnnotationType(def);
         const typeLabel = def.dataType === 'list'
           ? `List(${typeLabels[effectiveType] ?? effectiveType ?? 'Unknown'})`
@@ -3874,6 +3875,9 @@ async function _initCore(root = document) {
       } else if (dt === 'real' || dt === 'proportion' || dt === 'percentage') {
         const n = parseFloat(newValue);
         parsed = Number.isFinite(n) ? n : (newValue === '' ? null : newValue);
+      } else if (dt === 'list' && getEffectiveAnnotationType(def) === 'mutation') {
+        // A list of mutations is edited as delimited text (A82V, T12I).
+        parsed = newValue.trim() === '' ? null : (splitMutationString(newValue) ?? newValue);
       }
       node.annotations[key] = parsed;
 
@@ -3901,6 +3905,8 @@ async function _initCore(root = document) {
           if (v != null && v !== '' && v !== '?') seen.add(String(v));
         }
         def.values = [...seen].sort();
+      } else if (def && schema && getEffectiveAnnotationType(def) === 'mutation') {
+        refreshMutationValues(schema, graph.nodes);
       }
 
       if (schema) {
@@ -4468,8 +4474,7 @@ async function _initCore(root = document) {
       while (sel.options.length > staticCount) sel.remove(staticCount);
       for (const [name, def] of schema) {
         if (name === 'user_colour') continue; // static first option already in HTML
-        const isDiscreteList = def.dataType === 'list'
-          && (def.elementType?.dataType === 'categorical' || def.elementType?.dataType === 'ordinal');
+        const isDiscreteList = def.dataType === 'list' && isDiscreteAnnotationType(def);
         if (def.dataType === 'list' && !(allowList && isDiscreteList)) continue;
         if (def.groupMember) continue; // BEAST sub-annotation (median/HPD/range)
         if (filter === 'tips'  && !def.onTips)  continue;
@@ -4482,8 +4487,7 @@ async function _initCore(root = document) {
       if (filter === 'nodesAndTipAvg') {
         for (const [name, def] of schema) {
           if (name === 'user_colour') continue;
-          const isDiscreteList = def.dataType === 'list'
-            && (def.elementType?.dataType === 'categorical' || def.elementType?.dataType === 'ordinal');
+          const isDiscreteList = def.dataType === 'list' && isDiscreteAnnotationType(def);
           if (def.dataType === 'list' && !(allowList && isDiscreteList)) continue;
           if (def.groupMember) continue;
           if (def.onNodes) continue;
@@ -4507,8 +4511,7 @@ async function _initCore(root = document) {
       for (const [name, def] of schema) {
         if (name === 'user_colour') continue;
         if (def.groupMember) continue;
-        const isDiscreteList = def.dataType === 'list'
-          && (def.elementType?.dataType === 'categorical' || def.elementType?.dataType === 'ordinal');
+        const isDiscreteList = def.dataType === 'list' && isDiscreteAnnotationType(def);
         if (def.dataType !== 'integer' && !isDiscreteList) continue;
         if (filter === 'tips' && !def.onTips) continue;
         if (filter === 'nodes' && !def.onNodes) continue;
@@ -4624,7 +4627,8 @@ async function _initCore(root = document) {
       const prev = branchLabelShowEl.value;
       while (branchLabelShowEl.options.length > 1) branchLabelShowEl.remove(1);
       for (const [name, def] of schema) {
-        if (def.dataType === 'list') continue;
+        // Lists are not offered as labels, except lists of mutations.
+        if (def.dataType === 'list' && getEffectiveAnnotationType(def) !== 'mutation') continue;
         if (def.groupMember) continue;
         const opt = document.createElement('option');
         opt.value = name; opt.textContent = def.label ?? name;
@@ -4993,8 +4997,7 @@ async function _initCore(root = document) {
         sel.appendChild(uc);
         for (const [name, def] of schema) {
           if (name === 'user_colour') continue;
-          const isDiscreteList = def.dataType === 'list'
-            && (def.elementType?.dataType === 'categorical' || def.elementType?.dataType === 'ordinal');
+          const isDiscreteList = def.dataType === 'list' && isDiscreteAnnotationType(def);
           if (def.dataType === 'list' && !(allowList && isDiscreteList)) continue;
           if (def.groupMember) continue; // BEAST sub-annotation (median/HPD/range)
           if (filter === 'tips'  && !def.onTips)  continue;
@@ -5007,8 +5010,7 @@ async function _initCore(root = document) {
         if (filter === 'nodesAndTipAvg') {
           for (const [name, def] of schema) {
             if (name === 'user_colour') continue;
-            const isDiscreteList = def.dataType === 'list'
-              && (def.elementType?.dataType === 'categorical' || def.elementType?.dataType === 'ordinal');
+            const isDiscreteList = def.dataType === 'list' && isDiscreteAnnotationType(def);
             if (def.dataType === 'list' && !(allowList && isDiscreteList)) continue;
             if (def.groupMember) continue;
             if (def.onNodes) continue;
@@ -5038,8 +5040,7 @@ async function _initCore(root = document) {
         for (const [name, def] of schema) {
           if (name === 'user_colour') continue;
           if (def.groupMember) continue;
-          const isDiscreteList = def.dataType === 'list'
-            && (def.elementType?.dataType === 'categorical' || def.elementType?.dataType === 'ordinal');
+          const isDiscreteList = def.dataType === 'list' && isDiscreteAnnotationType(def);
           if (def.dataType !== 'integer' && !isDiscreteList) continue;
           if (filter === 'tips' && !def.onTips) continue;
           if (filter === 'nodes' && !def.onNodes) continue;
@@ -5171,7 +5172,7 @@ async function _initCore(root = document) {
       while (branchLabelShowEl.options.length > 1) branchLabelShowEl.remove(1);
       for (const [name, def] of schema) {
         if (name === 'user_colour') continue;
-        if (def.dataType === 'list') continue;
+        if (def.dataType === 'list' && getEffectiveAnnotationType(def) !== 'mutation') continue;
         if (def.groupMember) continue;
         const opt = document.createElement('option');
         opt.value = name; opt.textContent = def.label ?? name;
@@ -5183,7 +5184,7 @@ async function _initCore(root = document) {
       while (legendAnnotEl.options.length > 1) legendAnnotEl.remove(1);
       for (const [name, def] of schema) {
         if (name === 'user_colour') continue;
-        if (def.dataType !== 'list') {
+        if (def.dataType !== 'list' || isDiscreteAnnotationType(def)) {
           const opt = document.createElement('option');
           opt.value = name; opt.textContent = def.label ?? name;
           legendAnnotEl.appendChild(opt);
@@ -5196,7 +5197,7 @@ async function _initCore(root = document) {
       while (legend2AnnotEl.options.length > 1) legend2AnnotEl.remove(1);
       for (const [name, def] of schema) {
         if (name === 'user_colour') continue;
-        if (def.dataType !== 'list') {
+        if (def.dataType !== 'list' || isDiscreteAnnotationType(def)) {
           const opt = document.createElement('option');
           opt.value = name; opt.textContent = def.label ?? name;
           legend2AnnotEl.appendChild(opt);
@@ -5209,7 +5210,7 @@ async function _initCore(root = document) {
       while (legend3AnnotEl.options.length > 1) legend3AnnotEl.remove(1);
       for (const [name, def] of schema) {
         if (name === 'user_colour') continue;
-        if (def.dataType !== 'list') {
+        if (def.dataType !== 'list' || isDiscreteAnnotationType(def)) {
           const opt = document.createElement('option');
           opt.value = name; opt.textContent = def.label ?? name;
           legend3AnnotEl.appendChild(opt);
@@ -5222,7 +5223,7 @@ async function _initCore(root = document) {
       while (legend4AnnotEl.options.length > 1) legend4AnnotEl.remove(1);
       for (const [name, def] of schema) {
         if (name === 'user_colour') continue;
-        if (def.dataType !== 'list') {
+        if (def.dataType !== 'list' || isDiscreteAnnotationType(def)) {
           const opt = document.createElement('option');
           opt.value = name; opt.textContent = def.label ?? name;
           legend4AnnotEl.appendChild(opt);
@@ -5726,6 +5727,18 @@ async function _initCore(root = document) {
     // Recompute axis subtree params/range so tree+axis x-scaling stays in sync.
     _syncAxisSubtreeParams(renderer.maxX, renderer._viewSubtreeRootId, renderer.nodes || []);
     if (axisShowEl.value !== 'off') _applyAxisRange();
+
+    // Rerooting reverses mutations on the branches it turns round (A82V → V82A)
+    // and may promote a single-valued mutation annotation to a list, so the
+    // value lists behind colour scales, legends and selectors have changed.
+    const schema = graph.annotationSchema;
+    if (schema && [...schema.values()].some(d => getEffectiveAnnotationType(d) === 'mutation')) {
+      _refreshAnnotationUIs(schema, { autoSelectDate: false });
+      renderer.setAnnotationSchema(schema);
+      applyLegend();
+      dataTableRenderer?.invalidate();
+      renderer._dirty = true;
+    }
   }
 
   /** Apply a midpoint root and refresh the layout. */

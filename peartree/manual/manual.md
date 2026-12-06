@@ -178,13 +178,28 @@ For each annotation you can:
 | Action | Description |
 |---|---|
 | **Rename** | Give an annotation a more readable display label |
-| **Change type** | Switch between *categorical* and *real* (continuous numeric) |
+| **Change type** | Switch between *categorical* and *real* (continuous numeric), or between *mutation* and *categorical* |
 | **Palette** | Open colour settings for the annotation (palette choice and numeric scale mode) |
 | **Branch annotation** | Mark an annotation as belonging to branches rather than nodes — affects how values move when rerooting (see [Appendix B](#appendix-b-bootstrap-values-branch-annotations-and-rerooting)) |
 
 {% tip %}
 If your tree uses a non-standard name for bootstrap values (e.g. `UFBoot` from IQ-TREE), open the Annotation Manager and tick **Branch annotation** for that key so PearTree handles it correctly when rerooting.
 {% endtip %}
+
+### Mutation Annotations
+
+An annotation is recognised as a **mutation** annotation when every value is a mutation written as the ancestral state, the site and the descendant state — for example `A82V`. A gene or protein name may come first, separated by a colon: `GP:A82V`. States are a single letter, `*` (stop codon) or `-` (deletion).
+
+A node can carry one mutation or a list of them. In a tree file a list is written in braces, `[&mutations={GP:A82V,NP:R111K}]`. In an imported CSV or TSV column, separate the mutations with commas, semicolons, vertical bars or spaces (`A82V;T12I`).
+
+Mutation annotations behave like categorical annotations, with these differences:
+
+- Values are ordered by gene (mutations with no gene first), then by site as a number, then ancestral state, then descendant state — so `A9T` comes before `A82V`. Legends list them in this order.
+- They are marked as **branch annotations** automatically, because a mutation belongs to the branch above the node it is stored on.
+- They can be shown as [Branch Labels](#branch-labels), and as [Branch Shapes](#branch-shapes) with one shape per mutation.
+- When the tree is rerooted, mutations on branches that change direction are reversed (see [Appendix B](#appendix-b-bootstrap-values-branch-annotations-and-rerooting)).
+
+If a categorical annotation happens to look like mutations but is not, change its type to *Categorical* in the Annotation Manager.
 
 ### Parse Tip Names
 
@@ -565,7 +580,7 @@ Branch labels display annotation values at the **midpoint of each branch** rathe
 
 | Control | Effect |
 |---|---|
-| Show | *Off* — hide all branch labels; or select an annotation key to display |
+| Show | *Off* — hide all branch labels; or select an annotation key to display. Lists of mutations are shown separated by commas |
 | Filter | Apply a saved named filter so only matching branches get labels |
 | d.p. | Decimal places for numeric annotations — *Auto* picks a sensible precision |
 | Position | *Above* or *Below* the branch midpoint |
@@ -1440,6 +1455,11 @@ When you reroot on a new branch, PearTree updates all branch annotation values a
 - Each node on the path *receives* the value that was on the branch above it (toward the old root), because after rerooting that is the branch entering that node from its new parent.
 - The node adjacent to the old root, whose branch is split to create the two new root branches, loses its value — there is no meaningful bootstrap for a newly created root edge.
 - All nodes *not* on the path are unaffected.
+
+**Mutation annotations** follow the same path, with two differences:
+
+- A mutation on a branch whose direction is reversed is itself reversed: `A82V` becomes `V82A`.
+- Mutations on the old root branch are kept. The two branches either side of the old root become a single branch, which then carries the mutations from both (those from the side that changed direction are reversed). Because of this, rerooting back to the original position cannot restore which side of the original root each of those mutations was on.
 
 Multiple sequential reroots are handled correctly. BEAST trees carry posterior as a **node** annotation (not a branch annotation), and rerooting is disabled for them in any case.
 
