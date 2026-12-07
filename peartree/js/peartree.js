@@ -4439,6 +4439,124 @@ async function _initCore(root = document) {
       return html;
     }
 
+    // ── Legend tooltip ────────────────────────────────────────────────────
+    // What the pointer is over in a legend (see LegendRenderer.onHover), or null.
+    let _legendHover = null;
+
+    /** Decimal year → yyyy-mm-dd. */
+    function _decYearToISO(dec) {
+      const year = Math.floor(dec);
+      const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+      const d = new Date(Date.UTC(year, 0, 1));
+      d.setUTCDate(1 + Math.floor((dec - year) * (leap ? 366 : 365) + 1e-6));
+      return d.toISOString().slice(0, 10);
+    }
+
+    // Tips / internal nodes carrying the hovered legend category.  Recomputed
+    // only when the hovered category, its colour mode or the tree changes.
+    let _legendCountMemo = null;
+    function _legendCounts(key, value, isMutation, mode) {
+      const nodeMap = renderer.nodeMap;
+      const m = _legendCountMemo;
+      if (m && m.key === key && m.value === value && m.mode === mode && m.nodeMap === nodeMap) return m;
+      let tips = 0, internals = 0;
+      const mutations = new Set();   // distinct mutations in the category
+      for (const n of (nodeMap?.values() ?? [])) {
+        const raw = n.annotations?.[key];
+        if (raw == null || raw === '' || raw === '?') continue;
+        let found = false;
+        for (const v of (Array.isArray(raw) ? raw : [raw])) {
+          if ((isMutation ? mutationPartLabel(v, mode) : v) !== value) continue;
+          found = true;
+          if (isMutation) mutations.add(v);
+        }
+        if (found) { if (n.isTip) tips++; else internals++; }
+      }
+      _legendCountMemo = { key, value, mode, nodeMap, tips, internals, mutations: mutations.size };
+      return _legendCountMemo;
+    }
+
+    /**
+     * Tooltip body for a legend: the annotation, and the category (or the
+     * point on a continuous colour bar) under the pointer.
+     */
+    function _legendTooltipHTML(info) {
+      const { key, value, colour, bar } = info;
+      const def = (renderer._annotationSchema ?? graph?.annotationSchema)?.get(key);
+      if (!def) return '';
+      const type       = getEffectiveAnnotationType(def);
+      const isMutation = type === 'mutation';
+      const mode       = isMutation ? (annotationScaleModes.get(key) ?? '') : '';
+      const label      = def.label ?? key;
+      const sw  = colour ? `<span class="pt-tt-colour-swatch" style="background:${colour}"></span>` : '';
+      const row = (l, text, swatch = '') =>
+        `<div class="pt-tt-row"><span class="pt-tt-label">${l}</span><span class="pt-tt-value">${swatch}${_esc(String(text))}</span></div>`;
+      const typeText = (def.dataType === 'list' && !isMutation)
+        ? `list of ${def.elementType?.dataType ?? 'values'}` : (type ?? def.dataType ?? '');
+      const fmtNum = v => def.dataType === 'date' ? _decYearToISO(v) : _fmt(v, def);
+
+      let html;
+      if (value !== undefined) {
+        // Over a category row.
+        html = `<div class="pt-tt-name">${sw}${_esc(String(value))}</div>`;
+        html += row('Annotation', label);
+        html += row('Type', typeText);
+        const parsed = isMutation && !mode ? parseMutation(value) : null;
+        if (isMutation) {
+          const modeLabel = MUTATION_COLOUR_MODES.find(m => m.value === mode)?.label ?? 'Whole mutation';
+          html += row('Showing', modeLabel.replace(/ \(.*\)$/, '').toLowerCase());
+        }
+        if (parsed) {
+          const state = c => c === '*' ? '* (stop)' : c === '-' ? '- (gap)' : c;
+          if (parsed.gene) html += row('Gene', parsed.gene);
+          html += row('Site', parsed.pos);
+          html += row('Change', `${state(parsed.from.toUpperCase())} → ${state(parsed.to.toUpperCase())}`);
+        }
+        const c = _legendCounts(key, value, isMutation, mode);
+        if (isMutation) {
+          if (mode) html += row('Mutations', c.mutations);
+          html += row('Branches', c.tips + c.internals);
+          if (c.tips + c.internals > 0) html += row('Tip / internal', `${c.tips} / ${c.internals}`);
+        } else {
+          html += row('Tips', c.tips);
+          if (c.internals > 0) html += row('Internal nodes', c.internals);
+        }
+      } else {
+        // Over the title, empty space or a continuous colour bar.
+        html = `<div class="pt-tt-name">${_esc(String(label))}</div>`;
+        html += row('Type', typeText);
+        if (isMutation) {
+          const modeLabel = MUTATION_COLOUR_MODES.find(m => m.value === mode)?.label ?? 'Whole mutation';
+          html += row('Showing', modeLabel.replace(/ \(.*\)$/, '').toLowerCase());
+        }
+        if (isDiscreteAnnotationType(def)) {
+          if (Array.isArray(def.values)) html += row(isMutation ? 'Mutations' : 'Categories', def.values.length);
+        } else if (bar) {
+          html += row('Value', fmtNum(bar.max - Math.min(1, Math.max(0, bar.t)) * (bar.max - bar.min)), sw);
+          html += row('Range', `${fmtNum(bar.min)} – ${fmtNum(bar.max)}`);
+        } else if (def.min != null && def.max != null) {
+          html += row('Range', `${def.dataType === 'date' ? def.min : _fmt(def.min, def)} – ${def.dataType === 'date' ? def.max : _fmt(def.max, def)}`);
+        }
+      }
+      return html;
+    }
+
+    function _showLegendTooltip() {
+      if (!tooltipEl || !_legendHover) return;
+      const html = _legendTooltipHTML(_legendHover);
+      if (!html) { _hideTooltip(); return; }
+      tooltipEl.innerHTML = html;
+      _placeTooltip(_ttMouseX, _ttMouseY);
+    }
+
+    legendRenderer.onHover = (info, e) => {
+      const was = _legendHover;
+      _legendHover = info;
+      if (e) { _ttMouseX = e.clientX; _ttMouseY = e.clientY; }
+      if (info && e?.altKey) _showLegendTooltip();
+      else if (was || info) _hideTooltip();
+    };
+
     function _showTooltip(node, cx, cy) {
       if (!tooltipEl || !node) return;
       const isTip    = node.isTip;
@@ -4530,7 +4648,11 @@ async function _initCore(root = document) {
         tooltipEl.innerHTML = html;
       }
 
-      // Position: 14px right/below cursor, flip left/up if near edge
+      _placeTooltip(cx, cy);
+    }
+
+    /** Position the tooltip 14px right/below the cursor, flipped left/up near an edge. */
+    function _placeTooltip(cx, cy) {
       const OFFSET = 14;
       const tw = tooltipEl.offsetWidth  || 200;
       const th = tooltipEl.offsetHeight || 80;
@@ -4564,6 +4686,8 @@ async function _initCore(root = document) {
       if (down && renderer._hoveredNodeId) {
         const node = renderer.nodeMap?.get(renderer._hoveredNodeId);
         if (node) _showTooltip(node, _ttMouseX, _ttMouseY);
+      } else if (down && _legendHover) {
+        _showLegendTooltip();
       } else {
         _hideTooltip();
       }

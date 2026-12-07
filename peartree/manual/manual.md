@@ -866,6 +866,8 @@ When a categorical legend is displayed, clicking on a category in the legend wil
 
 {% include 'figure.html', src: "images/legend_liberia_selected.png", alt: "EBOV tree with country legend", maxwidth: "80%", bg: "#EAE8E1" %}
 
+Hold **Alt** (**Option** on macOS) while hovering over a legend for a pop-up about it. Over a category it shows the annotation, its type, and how many tips (and internal nodes) have that value; over a category of a [mutation annotation](#mutation-annotations) it shows the gene, site and state change, or — when the legend lists genes, states or sites — how many mutations and branches fall in that category. Over the colour bar of a continuous legend it shows the value and colour at the pointer and the range of the scale. Elsewhere in the legend it gives a summary of the annotation.
+
 If the **Invert** {%- include 'btn.html', id: "btn-invert-selection" %} button is pressed then everything except tips from Liberia will now be selected. Pressing the **Hide** {%- include 'btn.html', id: "btn-hide" %} button will then hide these tips leaving a tree that only subtends the Liberian tips:
 
 {% include 'figure.html', src: "images/liberia_only.png", alt: "EBOV tree with country legend", maxwidth: "80%", bg: "#EAE8E1" %}
