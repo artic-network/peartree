@@ -6668,7 +6668,14 @@ async function _initCore(root = document) {
     btnHighlightClade?.addEventListener('click', () => {
       const nodeId = renderer._mrcaNodeId;
       if (!nodeId) return;
-      const colour = _resolveHighlightColour();
+      // Same behaviour as painting: the highlight takes the toolbar colour and
+      // Colour by switches to User Colour.  Existing highlights keep their colours.
+      const colour = paintColourPickerEl.value;
+      _addRecentColour(colour);
+      if (cladeHighlightColourByEl) {
+        cladeHighlightColourByEl.value = 'user_colour';
+        _updateConfigureBtn(cladeHighlightConfigureRow, cladeHighlightColourByEl.value);
+      }
       renderer.addCladeHighlight(nodeId, colour);
       _refreshHighlightList();
       commands.setEnabled('tree-clear-highlights', true);

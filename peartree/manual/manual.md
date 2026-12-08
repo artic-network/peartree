@@ -718,7 +718,7 @@ A translucent shape appears behind all descendants of that node. Multiple indepe
 
 **Removing a highlight:** select the highlighted node again and click the Highlight button a second time to toggle it off.
 
-**Highlight colour:** by default each highlight uses the *Colour by* mapping set in the Clade Highlights section of the palette. Set **Colour by** to *User colour* to use the toolbar colour picker, or to any annotation key to automatically colour each highlight by the value of that annotation at the clade root.
+**Highlight colour:** a new highlight takes the colour currently chosen in the toolbar colour picker, in the same way as painting tips, and **Colour by** in the Clade Highlights section of the palette switches to *User Colour*. Highlights already drawn keep their own colours. Set **Colour by** to *Theme* to give every highlight the theme's highlight colour, or to any annotation key to colour each highlight by the value of that annotation at the clade root.
 
 {% include 'figure.html', src: "images/clade_highlights_1.png", alt: "Clade highlights", maxwidth: "80%", bg: "#EAE8E1", legend: "A nested set of clade highlights with the rectangular style" %}
 
