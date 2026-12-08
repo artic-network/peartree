@@ -1,5 +1,17 @@
 # Change Log
 
+## v1.3.3
+
+### Features
+
+- List annotations now carry the type of their elements, shown as e.g. *List(Categorical)* in the annotation details, and get the palettes, colour scales and legends that match that type.
+- Branch shapes can take their count from a list annotation, drawing one shape per value. When coloured by the same annotation each shape takes the colour of its own value, and Alt/Opt-hovering a shape shows that value.
+
+### Fixes
+
+- A new clade highlight now takes the colour selected in the toolbar and switches the highlight *Colour by* to *User Colour*, matching the paint tools. Previously it always used the default colour.
+- Fix the clade highlight *Right edge* options: *At label left* now ends where the text of the clade's rightmost tip label begins, and *At label right* ends at the right edge of whichever of the clade's tip labels reaches furthest right. Both apply to SVG export as well.
+
 ## v1.3.2
 
 ### Fixes
