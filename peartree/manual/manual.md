@@ -733,7 +733,7 @@ In the **Clade Highlights** section of the palette:
 | Control | Effect |
 |---|---|
 | **Left edge** | *Rectangle* — straight vertical left edge at the clade-root node; *Outline subtree* — the shape hugs the left profile of every branch in the clade |
-| **Right edge** | *At tip* — ends just past the clade's rightmost tip circle; *At label left* — aligns with the global label column; *At label right* — extends to the right canvas edge; *Outline tips* — the right edge steps individually around each tip, creating a staircase silhouette |
+| **Right edge** | *At tip* — ends just past the clade's rightmost tip circle; *At label left* — ends where the text of the clade's rightmost tip label begins, so the label spacing is inside the highlight (the shared label column when labels are aligned); *At label right* — ends at the right edge of whichever of the clade's tip labels reaches furthest to the right; *Outline tips* — the right edge steps individually around each tip, creating a staircase silhouette |
 | **Padding** | Gap between the clade extent and the highlight border (in pixels) |
 | **Corners** | Corner-rounding radius (in pixels) |
 | **Colour by** | *User colour* (toolbar swatch) or any annotation key |
