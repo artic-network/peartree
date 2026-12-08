@@ -1679,6 +1679,7 @@ export class TreeRenderer {
         this._annotationScaleModes.get(key) ?? '',
         this._annotationPaletteOverrides.get(key),
         !!this._annotationPaletteReverses.get(key),
+        def.valueCounts,
       );
       for (const [v, c] of colours) scale.set(v, c);
     } else if (isDiscreteAnnotationType(def)) {
@@ -5478,7 +5479,7 @@ export class TreeRenderer {
     if (!focus || set.countBy !== focus.key || elementValue == null) return null;
     const key  = focus.key;
     const mode = this._annotationScaleModes.get(key) ?? '';
-    if (focus.labels.has(mutationPartLabel(elementValue, mode))) {
+    if (focus.labels.has(mutationPartLabel(elementValue, mode, this._annotationSchema?.get(key)?.valueCounts))) {
       // In focus: the annotation's palette colour, whatever the set's Colour by.
       const def = this._annotationSchema?.get(key);
       const sig = `${key}|${mode}|${this._annotationPaletteOverrides.get(key) ?? ''}|${!!this._annotationPaletteReverses.get(key)}`;
@@ -5807,7 +5808,8 @@ export class TreeRenderer {
       const mutShapeHit = this._findBranchShapeAtScreen(mx, my);
       if (mutShapeHit && mutShapeHit.value != null && this._isMutationKey(mutShapeHit.key)) {
         const mode = this._annotationScaleModes.get(mutShapeHit.key) ?? '';
-        this.toggleMutationFocus(mutShapeHit.key, mutationPartLabel(mutShapeHit.value, mode),
+        this.toggleMutationFocus(mutShapeHit.key,
+          mutationPartLabel(mutShapeHit.value, mode, this._annotationSchema?.get(mutShapeHit.key)?.valueCounts),
           e.metaKey || e.ctrlKey);
         return;
       }

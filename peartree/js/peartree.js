@@ -3288,8 +3288,9 @@ async function _initCore(root = document) {
     if (raw == null || raw === '' || raw === '?') return [];
     const mode = annotationScaleModes.get(key) ?? '';
     const labels = [];
+    const counts = renderer._annotationSchema?.get(key)?.valueCounts;
     for (const m of (Array.isArray(raw) ? raw : [raw])) {
-      const label = mutationPartLabel(m, mode);
+      const label = mutationPartLabel(m, mode, counts);
       if (label != null) labels.push(label);
     }
     return labels;
@@ -4434,7 +4435,7 @@ async function _initCore(root = document) {
         html += row('Branch', nTips != null ? `internal, ${nTips} tips below` : 'internal');
       }
       const { same, site } = _mutationCounts(key, value, mutation);
-      html += row('Occurrences', same);
+      html += row('Occurrences', same, mode === 'mutation-count' || mode === 'mutation-count-continuous');
       if (site > same) html += row('At this site', site);
       return html;
     }
@@ -4461,12 +4462,13 @@ async function _initCore(root = document) {
       if (m && m.key === key && m.value === value && m.mode === mode && m.nodeMap === nodeMap) return m;
       let tips = 0, internals = 0;
       const mutations = new Set();   // distinct mutations in the category
+      const valueCounts = isMutation ? renderer._annotationSchema?.get(key)?.valueCounts : null;
       for (const n of (nodeMap?.values() ?? [])) {
         const raw = n.annotations?.[key];
         if (raw == null || raw === '' || raw === '?') continue;
         let found = false;
         for (const v of (Array.isArray(raw) ? raw : [raw])) {
-          if ((isMutation ? mutationPartLabel(v, mode) : v) !== value) continue;
+          if ((isMutation ? mutationPartLabel(v, mode, valueCounts) : v) !== value) continue;
           found = true;
           if (isMutation) mutations.add(v);
         }

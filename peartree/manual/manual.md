@@ -696,7 +696,7 @@ When the tree has one or more [mutation annotations](#mutation-annotations), the
 
 The remaining controls work as before. Hover over a shape to see which mutation it represents. Hold **Alt** (**Option** on macOS) while hovering for a fuller pop-up: the gene, site, state change, the branch the mutation is on, and the total number of times the mutation occurs in the tree (and how many mutations there are at that site). The colour swatch appears beside whichever part the palette is applied to.
 
-**Focusing on mutations.** Click a mutation shape to focus on its category — the whole mutation, or its gene, state, state change or site, according to the **Apply to** colour setting. Shapes in that category keep their palette colour, and every other shape of that annotation switches to the User Colour (the colour painted on its node, or the shape's **Colour** where none has been painted). Hold Cmd (Ctrl) and click to add another category, or to remove one already in focus. Clicking a category in the annotation's legend does the same. Click anywhere on the tree away from a mutation shape to clear the focus.
+**Focusing on mutations.** Click a mutation shape to focus on its category — the whole mutation, or its gene, state, state change, site or number of occurrences, according to the **Apply to** colour setting. Shapes in that category keep their palette colour, and every other shape of that annotation switches to the User Colour (the colour painted on its node, or the shape's **Colour** where none has been painted). Hold Cmd (Ctrl) and click to add another category, or to remove one already in focus. Clicking a category in the annotation's legend does the same. Click anywhere on the tree away from a mutation shape to clear the focus.
 
 {% tip %}
 Shape rows 2–4 can be enabled to show several branch annotations at once. Each row can be a mutation shape for another mutation annotation, or an ordinary shape for any other annotation.
@@ -803,8 +803,12 @@ For a [mutation annotation](#mutation-annotations) the dialog has an extra **App
 | **State change** | One colour per observed combination of ancestral and descendant state (e.g. `A→V`), wherever in the genome it occurs |
 | **Site (discrete)** | One colour per site, taken from a categorical palette in site order |
 | **Site (continuous)** | Sites are placed on a continuous gradient by position, from the lowest site to the highest |
+| **Occurrences (discrete)** | One colour per number of times the mutation occurs in the tree (the number of branches it is on), taken from a categorical palette in order — so mutations that arise once, twice, three times… are told apart. The legend lists the counts as `1×`, `2×`, … |
+| **Occurrences (continuous)** | The number of occurrences is placed on a continuous gradient, from the rarest mutation to the most frequent |
 
-Choosing *Site (continuous)* switches the **Palette** list to the continuous gradients; the other options use the categorical palettes. Switching between the two resets the palette to the default for that kind.
+Occurrences are counted over the whole tree, including hidden tips and anything outside the current subtree view, and are recounted when the tree is rerooted or the annotation is edited.
+
+Choosing *Site (continuous)* or *Occurrences (continuous)* switches the **Palette** list to the continuous gradients; the other options use the categorical palettes. Switching between the two resets the palette to the default for that kind.
 
 #### Managing Palettes
 
@@ -872,7 +876,7 @@ If the **Invert** {%- include 'btn.html', id: "btn-invert-selection" %} button i
 
 {% include 'figure.html', src: "images/liberia_only.png", alt: "EBOV tree with country legend", maxwidth: "80%", bg: "#EAE8E1" %}
 
-For a [mutation annotation](#mutation-annotations) the legend lists whatever the colour settings' **Apply to** option is set to — whole mutations, genes, ancestral or descendant states, state changes, or sites. Clicking a category selects every branch that has a mutation in that category: the internal node below each such branch is highlighted, and tips on matching terminal branches are selected. Hold Cmd (Ctrl) while clicking to add or remove a category from the current selection. The highlighted internal nodes are cleared as soon as the selection is changed in any other way.
+For a [mutation annotation](#mutation-annotations) the legend lists whatever the colour settings' **Apply to** option is set to — whole mutations, genes, ancestral or descendant states, state changes, sites, or numbers of occurrences. Clicking a category selects every branch that has a mutation in that category: the internal node below each such branch is highlighted, and tips on matching terminal branches are selected. Hold Cmd (Ctrl) while clicking to add or remove a category from the current selection. The highlighted internal nodes are cleared as soon as the selection is changed in any other way.
 
 {% endtip %}
 

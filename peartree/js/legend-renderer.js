@@ -525,6 +525,7 @@ export class LegendRenderer {
       this._scaleModeOverrides?.get(key) ?? '',
       this._paletteOverrides?.get(key),
       !!this._paletteReverseOverrides?.get(key),
+      def.valueCounts,
     );
   }
 
