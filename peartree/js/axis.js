@@ -1,4 +1,4 @@
-import { TreeCalibration } from './phylograph.js';
+import { TreeCalibration } from '@artic-network/pearcore/tree-graph.js';
 
 /**
  * Axis — generic domain/transform/tick engine for canvas axes.

@@ -1,7 +1,7 @@
 import { parseNexus, parseNewick, graphToNewick, parseDelimited } from '@artic-network/pearcore/tree-io.js';
 import { computeLayoutFromGraph, graphVisibleTipCount, graphSubtreeHasHidden } from './tree-utils.js';
 import { fromNestedRoot, rerootOnGraph, reorderGraph, rotateNodeGraph, midpointRootGraph, temporalRootGraph, optimiseRootEdge, buildAnnotationSchema } from '@artic-network/pearcore/tree-graph.js';
-import { injectBuiltinStats, isNumericType, TreeCalibration, computeTemporalResiduals } from './phylograph.js';
+import { injectBuiltinStats, isNumericType, TreeCalibration, computeTemporalResiduals } from '@artic-network/pearcore/tree-graph.js';
 import { htmlEsc as _esc, downloadBlob as _downloadBlob, wireDropZone as _wireDropZone } from '@artic-network/pearcore/utils.js';
 import { TreeRenderer, CAL_DATE_KEY, CAL_DATE_HPD_KEY, CAL_DATE_HPD_ONLY_KEY } from './tree-renderer.js';
 import { LegendRenderer } from './legend-renderer.js';

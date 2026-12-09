@@ -4,7 +4,7 @@
 
 import { AxisRenderer } from './axis-renderer.js';
 import { Axis } from './axis.js';
-import { dateToDecimalYear, isNumericType, TreeCalibration } from './phylograph.js';
+import { dateToDecimalYear, isNumericType, TreeCalibration } from '@artic-network/pearcore/tree-graph.js';
 import {
   traceRoundedRectPath,
   traceCladeTopPath,

@@ -21,7 +21,7 @@
  *   getFilterManager()                → filterManager instance
  *   enableKeyboard                    → bool  (wire Escape key, default true)
  */
-import { dateToDecimalYear } from './phylograph.js';
+import { dateToDecimalYear } from '@artic-network/pearcore/tree-graph.js';
 
 export function createFilterControl(container, opts = {}) {
   const {

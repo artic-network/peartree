@@ -21,7 +21,7 @@ import { getSequentialPalette,
          getCategoricalPalette,
          DEFAULT_CATEGORICAL_PALETTE, DEFAULT_SEQUENTIAL_PALETTE,
          MISSING_DATA_COLOUR, buildMutationColourScale } from '@artic-network/pearcore/palettes.js';
-import { dateToDecimalYear, isNumericType } from './phylograph.js';
+import { dateToDecimalYear, isNumericType } from '@artic-network/pearcore/tree-graph.js';
 import { formatNumericAnnotationValue, formatDateLabelISO } from '@artic-network/pearcore/utils.js';
 import { isDiscreteAnnotationType, isContinuousAnnotationType, getEffectiveAnnotationType } from '@artic-network/pearcore/annotation-utils.js';
 import { buildFont, TYPEFACES } from '@artic-network/pearcore/typefaces.js';

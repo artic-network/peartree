@@ -3,7 +3,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { htmlEsc as esc, downloadBlob } from '@artic-network/pearcore/utils.js';
-import { isNumericType } from './phylograph.js';
+import { isNumericType } from '@artic-network/pearcore/tree-graph.js';
 import { graphToNewick, buildNexus } from '@artic-network/pearcore/tree-io.js';
 import { viewportDims, compositeViewPng, buildGraphicSVG } from './graphics-io.js';
 import { createGraphicsExporter } from '@artic-network/pearcore/graphics-export.js';

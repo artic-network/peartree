@@ -15,7 +15,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { htmlEsc as esc } from '@artic-network/pearcore/utils.js';
-import { dateToDecimalYear, TreeCalibration } from './phylograph.js';
+import { dateToDecimalYear, TreeCalibration } from '@artic-network/pearcore/tree-graph.js';
 
 // ── Evaluator ─────────────────────────────────────────────────────────────────
 

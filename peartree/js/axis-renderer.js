@@ -1,4 +1,4 @@
-import { TreeCalibration } from './phylograph.js';
+import { TreeCalibration } from '@artic-network/pearcore/tree-graph.js';
 import { overlapsZones }   from '@artic-network/pearcore/utils.js';
 import { buildFont, TYPEFACES } from '@artic-network/pearcore/typefaces.js';
 import { Axis } from './axis.js';

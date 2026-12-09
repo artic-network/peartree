@@ -10,7 +10,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { RTTRenderer }      from './rtt-renderer.js';
-import { TreeCalibration }  from './phylograph.js';
+import { TreeCalibration }  from '@artic-network/pearcore/tree-graph.js';
 import { computeOLS, ciHalfWidth } from '@artic-network/pearcore/regression.js';
 import { downloadBlob, htmlEsc as esc } from '@artic-network/pearcore/utils.js';
 import { createGraphicsExporter } from '@artic-network/pearcore/graphics-export.js';

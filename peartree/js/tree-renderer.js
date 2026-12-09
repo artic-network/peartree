@@ -3,7 +3,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { computeLayoutFromGraph } from './tree-utils.js';
-import { dateToDecimalYear, isNumericType, TreeCalibration } from './phylograph.js';
+import { dateToDecimalYear, isNumericType, TreeCalibration } from '@artic-network/pearcore/tree-graph.js';
 import { getSequentialPalette, getCategoricalPalette, lerpSequential,
          DEFAULT_CATEGORICAL_PALETTE, DEFAULT_SEQUENTIAL_PALETTE,
          MISSING_DATA_COLOUR, buildMutationColourScale, mutationPartLabel } from '@artic-network/pearcore/palettes.js';

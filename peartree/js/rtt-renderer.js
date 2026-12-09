@@ -9,7 +9,7 @@
 // renderer to the tree renderer's state.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { TreeCalibration } from './phylograph.js';
+import { TreeCalibration } from '@artic-network/pearcore/tree-graph.js';
 import { ciHalfWidth, tQuantile } from '@artic-network/pearcore/regression.js';
 import { overlapsZones }   from '@artic-network/pearcore/utils.js';
 import { buildFont, TYPEFACES } from '@artic-network/pearcore/typefaces.js';
