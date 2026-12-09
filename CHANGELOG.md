@@ -5,13 +5,14 @@
 ### Features
 
 - Collapsed clades can be drawn as a circle, a square or an equilateral triangle as well as the existing clade triangle (**Shape** in the Collapsed Clades section). The shape is centred at the position of the clade's latest (most divergent) tip, its earliest tip or the midpoint between them (**Position**), and sized by its number of tips: **Max size** sets the width for the largest collapsed clade and **Size by** makes either the area or the radius proportional to the tip count. No node shape is drawn at the root of a clade collapsed to one of these shapes, and the hover and selection markers are drawn on the shape itself. SVG export matches.
+- A **Spacing** control for circle, square and triangle collapsed clades sets the vertical space each is given: from a single tip's worth (0%) to enough that neighbouring shapes do not overlap when the tree is fitted to the window (100%).
 - Collapsed clade shapes have their own **Halo** width and **Halo col.** colour controls, saved with the theme like the tip and node shape halos; previously they followed the tip shape halo. The halo is now included in SVG export.
 - **Collapse by** in the Collapsed Clades section collapses every clade whose tips all share the same value of a chosen discrete annotation. Clades collapsed by hand are kept, and remain when the option is turned off.
 - Clicking a collapsed clade selects all the tips hidden inside it, so the clade's node becomes the selected (MRCA) node: the selection count shows the number of tips, the tips are selected in the root-to-tip plot, and node commands such as Highlight apply to the clade. Cmd/Ctrl-click adds or removes its tips from the selection.
 
 ### Fixes
 
-- The collapsed clade **Span** control is now a percentage: 0% gives every collapsed clade the height of a single tip and 100% gives each the height of the tips it contains. Changing it, or collapsing and expanding clades, no longer refits the view or alters the slider's range. It applies to clade triangles only and is hidden for the other shapes, which take a single tip row.
+- The collapsed clade **Span** control is now a percentage: 0% gives every collapsed clade the height of a single tip and 100% gives each the height of the tips it contains. Changing it, or collapsing and expanding clades, no longer refits the view or alters the slider's range. It applies to clade triangles only and is hidden for the other shapes, which use **Spacing** instead.
 
 ## v1.3.3
 

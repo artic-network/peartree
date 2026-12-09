@@ -507,11 +507,12 @@ async function _initCore(root = document) {
   const collapsedCladePositionEl     = $('collapsed-clade-position');
   const collapsedCladeMaxSizeSlider  = $('collapsed-clade-max-size-slider');
   const collapsedCladeHaloSlider     = $('collapsed-clade-halo-slider');
+  const collapsedCladeSpacingSlider  = $('collapsed-clade-spacing-slider');
   const collapsedCladeBgEl           = $('collapsed-clade-bg-color');
   /** Size by / Max size only apply to circle and square collapsed-clade shapes. */
   function _syncCollapsedShapeRows() {
     const show = (collapsedCladeShapeEl?.value || 'triangle') !== 'triangle';
-    for (const id of ['collapsed-clade-position-row', 'collapsed-clade-size-by-row', 'collapsed-clade-max-size-row']) {
+    for (const id of ['collapsed-clade-position-row', 'collapsed-clade-size-by-row', 'collapsed-clade-max-size-row', 'collapsed-clade-spacing-row']) {
       const row = $(id);
       if (row) row.style.display = show ? '' : 'none';
     }
@@ -1259,6 +1260,7 @@ async function _initCore(root = document) {
       collapsedCladeSizeBy:   collapsedCladeSizeByEl?.value || 'area',
       collapsedCladePosition: collapsedCladePositionEl?.value || 'latest',
       collapsedCladeMaxSize:  collapsedCladeMaxSizeSlider?.value || '30',
+      collapsedCladeSpacingPct: collapsedCladeSpacingSlider?.value || '0',
       collapsedCladeHaloSize: collapsedCladeHaloSlider?.value ?? '1',
       collapsedCladeBgColor:  collapsedCladeBgEl?.value,
       collapsedCladeStrokeWidth: collapsedStrokeWidthSlider.value,
@@ -1781,6 +1783,10 @@ async function _initCore(root = document) {
       collapsedCladeMaxSizeSlider.value = s.collapsedCladeMaxSize;
       $('collapsed-clade-max-size-value').textContent = s.collapsedCladeMaxSize;
     }
+    if (collapsedCladeSpacingSlider && s.collapsedCladeSpacingPct != null) {
+      collapsedCladeSpacingSlider.value = s.collapsedCladeSpacingPct;
+      $('collapsed-clade-spacing-value').textContent = collapsedCladeSpacingSlider.value + '%';
+    }
     if (collapsedCladeHaloSlider && s.collapsedCladeHaloSize != null) {
       collapsedCladeHaloSlider.value = s.collapsedCladeHaloSize;
       $('collapsed-clade-halo-value').textContent = s.collapsedCladeHaloSize;
@@ -2096,6 +2102,8 @@ async function _initCore(root = document) {
     return {
       clampNegativeBranches: false,
       collapsedCladeSpan: _collapsedSpanFraction(),
+      // Spacing (circle / square / triangle): rows per clade sized from its shape.
+      collapsedCladeRowsFor: renderer?.collapsedRowsResolver?.() ?? null,
     };
   }
 
@@ -2303,6 +2311,7 @@ async function _initCore(root = document) {
       collapsedCladeSizeBy:   collapsedCladeSizeByEl?.value || 'area',
       collapsedCladePosition: collapsedCladePositionEl?.value || 'latest',
       collapsedCladeMaxSize:  parseInt(collapsedCladeMaxSizeSlider?.value ?? '30') || 30,
+      collapsedCladeSpacing:  (parseInt(collapsedCladeSpacingSlider?.value ?? '0') || 0) / 100,
       collapsedCladeHaloSize: parseInt(collapsedCladeHaloSlider?.value ?? '1') || 0,
       collapsedCladeBgColor:  collapsedCladeBgEl?.value || null,
       collapsedCladeStrokeWidth: parseFloat(collapsedStrokeWidthSlider.value),
@@ -9007,6 +9016,12 @@ async function _initCore(root = document) {
   optionsController.on('node-bars-median', applyNodeBars);
   optionsController.on('node-bars-range', applyNodeBars);
 
+  /** True when Spacing is in effect (a non-zero value with a circle / square / triangle shape). */
+  function _collapsedSpacingOn() {
+    return (collapsedCladeShapeEl?.value || 'triangle') !== 'triangle'
+      && (parseInt(collapsedCladeSpacingSlider?.value ?? '0') || 0) > 0
+      && !!graph?.collapsedCladeIds?.size;
+  }
   function _relayoutCollapsedSpan() {
     if (!(renderer && graph)) return;
     renderer.setSettings(_buildRendererSettings());
@@ -9021,29 +9036,45 @@ async function _initCore(root = document) {
   optionsController.on('collapsed-clade-shape', () => {
     _syncCollapsedShapeRows();
     // Span applies only to clade triangles, so the row heights can change with the shape.
-    if (renderer && graph && renderer._collapsedCladeSpan !== _collapsedSpanFraction()) _relayoutCollapsedSpan();
+    if (renderer && graph && (renderer._collapsedCladeSpan !== _collapsedSpanFraction() || _collapsedSpacingOn())) _relayoutCollapsedSpan();
     else if (renderer) { renderer.setSettings(_buildRendererSettings()); renderer._dirty = true; }
     saveSettings();
+  });
+  optionsController.on('collapsed-clade-spacing-slider', ({ type }) => {
+    if (type !== 'input') return;
+    $('collapsed-clade-spacing-value').textContent = collapsedCladeSpacingSlider.value + '%';
+    _relayoutCollapsedSpan();
+    saveSettings();
+  });
+  // With Spacing on, the rows depend on the window height: re-space after a resize.
+  let _spacingResizeTimer = null;
+  window.addEventListener('resize', () => {
+    if (!_collapsedSpacingOn()) return;
+    clearTimeout(_spacingResizeTimer);
+    _spacingResizeTimer = setTimeout(() => { if (_collapsedSpacingOn()) _relayoutCollapsedSpan(); }, 200);
   });
   optionsController.on('collapsed-clade-position', () => {
     if (renderer) { renderer.setSettings(_buildRendererSettings()); renderer._dirty = true; }
     saveSettings();
   });
   optionsController.on('collapsed-clade-size-by', () => {
-    if (renderer) { renderer.setSettings(_buildRendererSettings()); renderer._dirty = true; }
+    if (_collapsedSpacingOn()) _relayoutCollapsedSpan();
+    else if (renderer) { renderer.setSettings(_buildRendererSettings()); renderer._dirty = true; }
     saveSettings();
   });
   optionsController.on('collapsed-clade-max-size-slider', ({ type }) => {
     if (type !== 'input') return;
     $('collapsed-clade-max-size-value').textContent = collapsedCladeMaxSizeSlider.value;
-    if (renderer) { renderer.setSettings(_buildRendererSettings()); renderer._dirty = true; }
+    if (_collapsedSpacingOn()) _relayoutCollapsedSpan();
+    else if (renderer) { renderer.setSettings(_buildRendererSettings()); renderer._dirty = true; }
     saveSettings();
   });
   optionsController.on('collapsed-clade-halo-slider', ({ type }) => {
     if (type !== 'input') return;
     _markCustomTheme();
     $('collapsed-clade-halo-value').textContent = collapsedCladeHaloSlider.value;
-    if (renderer) { renderer.setSettings(_buildRendererSettings()); renderer._dirty = true; }
+    if (_collapsedSpacingOn()) _relayoutCollapsedSpan();
+    else if (renderer) { renderer.setSettings(_buildRendererSettings()); renderer._dirty = true; }
     saveSettings();
   });
   optionsController.on('collapsed-clade-bg-color', ({ type }) => {
@@ -9061,7 +9092,8 @@ async function _initCore(root = document) {
   optionsController.on('collapsed-stroke-width-slider', ({ type }) => {
     if (type !== 'input') return;
     $('collapsed-stroke-width-value').textContent = collapsedStrokeWidthSlider.value;
-    if (renderer) { renderer.setSettings(_buildRendererSettings()); renderer._dirty = true; }
+    if (_collapsedSpacingOn()) _relayoutCollapsedSpan();
+    else if (renderer) { renderer.setSettings(_buildRendererSettings()); renderer._dirty = true; }
     saveSettings();
   });
   optionsController.on('collapsed-stroke-opacity-slider', ({ type }) => {

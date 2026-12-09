@@ -621,6 +621,7 @@ export class TreeRenderer {
     this._collapsedCladeBgColor  = s.collapsedCladeBgColor ?? (this._collapsedCladeBgColor ?? null);  // null = follow tip halo colour
     this._collapsedCladeHaloSize = s.collapsedCladeHaloSize != null ? +s.collapsedCladeHaloSize : (this._collapsedCladeHaloSize ?? null);  // null = follow tip halo
     this._collapsedCladeSpan     = s.collapsedCladeSpan     != null ? +s.collapsedCladeSpan     : (this._collapsedCladeSpan     ?? 0.1);  // fraction 0–1
+    this._collapsedCladeSpacing  = s.collapsedCladeSpacing  != null ? Math.min(1, Math.max(0, +s.collapsedCladeSpacing || 0)) : (this._collapsedCladeSpacing ?? 0);  // fraction 0–1
     this._collapsedCladeFontSize = s.collapsedCladeFontSize != null ? +s.collapsedCladeFontSize : (this._collapsedCladeFontSize ?? 11);
     this._collapsedCladeTypefaceKey   = s.collapsedCladeTypefaceKey   ?? null;  // null = follow main typeface
     this._collapsedCladeTypefaceStyle = s.collapsedCladeTypefaceStyle ?? null;
@@ -1978,6 +1979,7 @@ export class TreeRenderer {
       this.graph, subtreeRootId, {
         clampNegativeBranches: this.clampNegativeBranches,
         collapsedCladeSpan: this._collapsedCladeSpan,
+        collapsedCladeRowsFor: this.collapsedRowsResolver(),
       });
     this.nodes = nodes; this.nodeMap = nodeMap; this.maxX = maxX; this.maxY = maxY;
     this._measureLabels();
@@ -4761,9 +4763,48 @@ export class TreeRenderer {
       this._ccMaxTips      = m;
       this._ccMaxTipsNodes = this.nodes;
     }
-    const frac = Math.min(1, Math.max(0, (node.collapsedRealTips || 1) / this._ccMaxTips));
+    return this._collapsedHalfFor(node.collapsedRealTips || 1, this._ccMaxTips);
+  }
+
+  /** Half-width (px) of the shape for a clade of `count` tips when the largest has `nMax`. */
+  _collapsedHalfFor(count, nMax) {
+    const frac = Math.min(1, Math.max(0, count / Math.max(1, nMax)));
     const f    = this._collapsedCladeSizeBy === 'radius' ? frac : Math.sqrt(frac);
     return Math.max(2, f * (this._collapsedCladeMaxSize ?? 30) / 2);
+  }
+
+  /**
+   * Layout hook for the Spacing setting (circle / square / triangle shapes):
+   * returns a function for computeLayoutFromGraph's `collapsedCladeRowsFor`
+   * option, or null when spacing is off.  At spacing 0 every collapsed clade
+   * takes one tip row; at 1 each takes as many rows as its shape is tall at the
+   * fit-to-window scale, so neighbouring shapes just clear each other.
+   */
+  collapsedRowsResolver() {
+    const spacing = this._collapsedCladeSpacing ?? 0;
+    if ((this._collapsedCladeShape ?? 'triangle') === 'triangle' || !(spacing > 0)) return null;
+    return (counts, nPlain) => {
+      const nMax = Math.max(1, ...counts);
+      const edge = (this._collapsedCladeStrokeWidth ?? 1) / 2 + (this._collapsedCladeHaloSize ?? this.tipHaloSize ?? 0);
+      const hOf  = c => 2 * (this._collapsedShapeHalfHeight(this._collapsedHalfFor(c, nMax)) + edge) + 2;
+      const hs   = counts.map(hOf);
+      const n    = nPlain + counts.length;
+      const plotH = Math.max(50, (this.canvas?.clientHeight ?? 0) - (this.treePaddingTop ?? 0) - (this.treePaddingBottom ?? 0));
+      // Fit-to-window row height s satisfies  plotH = s · (rows − 1)  where a
+      // shape taller than a row takes 1 + spacing·(h/s − 1) rows.  Iterate on
+      // which shapes are taller than a row; s only ever shrinks.
+      let s = n > 1 ? plotH / (n - 1) : plotH;
+      for (let iter = 0; iter < 30; iter++) {
+        let nBig = 0, sumBig = 0;
+        for (const h of hs) if (h > s) { nBig++; sumBig += h; }
+        const denom = n - spacing * nBig - 1;
+        const next  = denom > 0 ? (plotH - spacing * sumBig) / denom : 0;
+        const clamped = Math.max(1, Math.min(s, next));   // floor at 1 px per row
+        if (Math.abs(clamped - s) < 1e-6) break;
+        s = clamped;
+      }
+      return (count) => 1 + spacing * (Math.max(1, hOf(count) / s) - 1);
+    };
   }
 
   /** The collapsed-clade nodes of the current layout (cached per layout). */

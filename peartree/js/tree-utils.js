@@ -164,6 +164,24 @@ export function computeLayoutFromGraph(graph, subtreeRootId = null, options = {}
   const hiddenNodeIds = graph.hiddenNodeIds || new Set();
   const collapsedCladeIds = graph.collapsedCladeIds || new Map();
   const clampNeg = !!options.clampNegativeBranches;
+  // collapsedCladeRowsFor(counts, nPlainTips) → (realTipCount) → rows: lets the
+  // caller size each collapsed clade from the whole set of collapsed clades in
+  // this view.  Needs a first pass to find that set, then a second to lay out.
+  if (typeof options.collapsedCladeRowsFor === 'function') {
+    const pre = computeLayoutFromGraph(graph, subtreeRootId,
+      { ...options, collapsedCladeRowsFor: null, _collapsedRowsFn: null, collapsedCladeSpan: 0 });
+    const counts = [];
+    let nPlain = 0;
+    for (const n of pre.nodes) {
+      if (n.isCollapsed) counts.push(n.collapsedRealTips || 1);
+      else if (n.isTip) nPlain++;
+    }
+    const fn = counts.length ? options.collapsedCladeRowsFor(counts, nPlain) : null;
+    if (typeof fn !== 'function') return pre;
+    return computeLayoutFromGraph(graph, subtreeRootId,
+      { ...options, collapsedCladeRowsFor: null, _collapsedRowsFn: fn });
+  }
+  const collapsedRowsFn = typeof options._collapsedRowsFn === 'function' ? options._collapsedRowsFn : null;
   // collapsedCladeHeightN: how many tip-row slots each collapsed clade occupies.
   // null/undefined means use the clade's actual tip count.
   const collapsedHeightN = options.collapsedCladeHeightN != null ? Math.max(1, +options.collapsedCladeHeightN) : null;
@@ -223,7 +241,9 @@ export function computeLayoutFromGraph(graph, subtreeRootId = null, options = {}
         // heightN is the number of row-slots this clade occupies in the layout.
         // Cap at the clade's own real tip count so it never occupies more space
         // than it would when fully expanded.
-        const heightN  = collapsedSpan != null
+        const _rowsN   = collapsedRowsFn ? +collapsedRowsFn(realTipCount) : NaN;
+        const heightN  = Number.isFinite(_rowsN) ? Math.max(1, _rowsN)
+          : collapsedSpan != null
           ? 1 + (realTipCount - 1) * collapsedSpan
           : (collapsedHeightN != null ? Math.min(collapsedHeightN, realTipCount) : realTipCount);
         const maxX     = _subtreeMaxX(gnodes, hiddenNodeIds, collapsedCladeIds, nodeIdx, fromNodeIdx, xFromRoot, clampNeg);
