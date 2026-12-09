@@ -4134,8 +4134,8 @@ export class TreeRenderer {
    *
    * Right-edge modes
    *   'atTips'        – vertical line at the rightmost tip x + padding
-   *   'atLabels'      – global aligned-label column left edge + padding
-   *   'atLabelsRight' – right edge of the canvas minus right padding
+   *   'atLabels'      – left edge of the clade's rightmost tip label
+   *   'atLabelsRight' – right edge of whichever of the clade's tip labels reaches furthest right
    *   'outlineTips'   – staircase outline following individual tip x values + padding
    */
   _drawCladeHighlights(yWorldMin, yWorldMax) {
@@ -4163,13 +4163,13 @@ export class TreeRenderer {
     const outlineR  = tipR + (this.tipHaloSize ?? 1);
     const lblSpacing = this.tipLabelSpacing ?? 3;
 
-    const _rightX = (tipXmax) => {
+    const _rightX = (tipXmax, tipNodes) => {
       // tipXmax: largest tip world-x among descendant tips of this highlight
       const sx = this._wx(tipXmax);
       switch (rightMode) {
         case 'atTips':        return sx + outlineR + pad;
-        case 'atLabels':      return tipMaxSX + outlineR;
-        case 'atLabelsRight': return this.canvas.clientWidth - (this.treePaddingRight ?? 10);
+        case 'atLabels':      return this._cladeLabelEdges(tipNodes, x => this._wx(x)).left;
+        case 'atLabelsRight': return this._cladeLabelEdges(tipNodes, x => this._wx(x)).right;
         default:           return tipMaxSX + outlineR + lblSpacing + shapeW + pad;
       }
     };
@@ -4246,7 +4246,7 @@ export class TreeRenderer {
         // Top walk ends at (topTip.x − pad, topTip.y − pad).
         this._buildCladeOutlinePath(ctx, rootN, pad, radius, leftPad, topPadY);
         // Right edge: from topPadY down to botPadY, with convex corners rounded.
-        const rightX = _rightX(maxTipX);
+        const rightX = _rightX(maxTipX, tipNodes);
         if (rightMode === 'outlineTips') {
           this._addRightOutlinePath(ctx, tipNodes, topPadY, botPadY, pad, radius, outlineR);
         } else {
@@ -4277,7 +4277,7 @@ export class TreeRenderer {
           ctx.closePath();
         } else {
           // Simple rounded rectangle.
-          const rightX = _rightX(maxTipX);
+          const rightX = _rightX(maxTipX, tipNodes);
           this._roundedRectPath(ctx, leftX, topPadY, rightX - leftX, botPadY - topPadY, radius);
         }
       }
@@ -4298,6 +4298,34 @@ export class TreeRenderer {
       ctx.globalAlpha = 1;
       ctx.restore();
     }
+  }
+
+  /**
+   * Horizontal extent of the tip labels of a clade, in the coordinates of `toX`
+   * (a world-x → screen-x mapper), following the layout in _drawNodesAndLabels().
+   *   left  – left edge of the label text that starts furthest right, i.e. after
+   *           the label spacing and any label shapes.  With aligned labels this
+   *           is the shared label column.
+   *   right – right edge of the label text that reaches furthest right.
+   * When tip labels are off, `right` is where the text would have started.
+   * @param {object[]} tipNodes  the clade's tips
+   * @param {(x:number)=>number} toX
+   */
+  _cladeLabelEdges(tipNodes, toX) {
+    const tipOuterR = this.tipRadius > 0 ? this.tipRadius + (this.tipHaloSize ?? 0) : 0;
+    const outlineR  = Math.max(tipOuterR, 5);
+    const overhead  = this._labelOverhead ?? (outlineR + (this.tipLabelSpacing ?? 0));
+    const aligned   = this.tipLabelAlign && this.tipLabelAlign !== 'off';
+    const alignX    = aligned ? toX(this.maxX) : null;
+    let left = -Infinity, right = -Infinity;
+    for (const n of tipNodes) {
+      const tipX = alignX ?? toX(n.collapsedMaxX ?? n.x);
+      const l = tipX + overhead;   // where the label text starts (after spacing and any label shapes)
+      const r = l + (this._tipLabelWidths?.get(n.id) ?? 0);
+      if (l > left)  left  = l;
+      if (r > right) right = r;
+    }
+    return { left, right };
   }
 
   /**

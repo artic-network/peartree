@@ -625,13 +625,12 @@ export function buildGraphicSVG(ctx, fullTree = false, transparent = false) {
     const chLblSp   = renderer.tipLabelSpacing ?? 3;
     const chShpW    = renderer._totalLabelShapeWidth?.() ?? 0;
 
-    const _chRightX = (tipXmax) => {
+    const _chRightX = (tipXmax, tipNodes) => {
       const tipSX = toSX(tipXmax);
       switch (rightMode) {
         case 'atTips':   return tipSX + chOutR + chPad;
-        case 'atLabels': return toSX(renderer.maxX) + chOutR;
-        case 'atLabelsRight':
-          return llW + ttW - treePaddingRightForSvg;
+        case 'atLabels': return renderer._cladeLabelEdges(tipNodes, toSX).left;
+        case 'atLabelsRight': return renderer._cladeLabelEdges(tipNodes, toSX).right;
         default:
           return toSX(renderer.maxX) + chOutR + chLblSp + chShpW + chPad;
       }
@@ -699,7 +698,7 @@ export function buildGraphicSVG(ctx, fullTree = false, transparent = false) {
           toX: toSX,
           toY: toSY,
         });
-        const rightX_ = _chRightX(maxTipX);
+        const rightX_ = _chRightX(maxTipX, tipNodes);
         if (rightMode === 'outlineTips') {
           traceCladeRightPath(p, {
             tipNodes,
@@ -754,7 +753,7 @@ export function buildGraphicSVG(ctx, fullTree = false, transparent = false) {
           p.arcTo(leftX_, topPadY_, leftX_ + cr, topPadY_, cr);
           p.closePath();
         } else {
-          traceRoundedRectPath(p, leftX_, topPadY_, _chRightX(maxTipX) - leftX_, botPadY_ - topPadY_, cr);
+          traceRoundedRectPath(p, leftX_, topPadY_, _chRightX(maxTipX, tipNodes) - leftX_, botPadY_ - topPadY_, cr);
         }
       }
 

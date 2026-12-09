@@ -746,7 +746,7 @@ A translucent shape appears behind all descendants of that node. Multiple indepe
 
 **Removing a highlight:** select the highlighted node again and click the Highlight button a second time to toggle it off.
 
-**Highlight colour:** by default each highlight uses the *Colour by* mapping set in the Clade Highlights section of the palette. Set **Colour by** to *User colour* to use the toolbar colour picker, or to any annotation key to automatically colour each highlight by the value of that annotation at the clade root.
+**Highlight colour:** a new highlight takes the colour currently chosen in the toolbar colour picker, in the same way as painting tips, and **Colour by** in the Clade Highlights section of the palette switches to *User Colour*. Highlights already drawn keep their own colours. Set **Colour by** to *Theme* to give every highlight the theme's highlight colour, or to any annotation key to colour each highlight by the value of that annotation at the clade root.
 
 {% include 'figure.html', src: "images/clade_highlights_1.png", alt: "Clade highlights", maxwidth: "80%", bg: "#EAE8E1", legend: "A nested set of clade highlights with the rectangular style" %}
 
@@ -761,7 +761,7 @@ In the **Clade Highlights** section of the palette:
 | Control | Effect |
 |---|---|
 | **Left edge** | *Rectangle* — straight vertical left edge at the clade-root node; *Outline subtree* — the shape hugs the left profile of every branch in the clade |
-| **Right edge** | *At tip* — ends just past the clade's rightmost tip circle; *At label left* — aligns with the global label column; *At label right* — extends to the right canvas edge; *Outline tips* — the right edge steps individually around each tip, creating a staircase silhouette |
+| **Right edge** | *At tip* — ends just past the clade's rightmost tip circle; *At label left* — ends where the text of the clade's rightmost tip label begins, so the label spacing is inside the highlight (the shared label column when labels are aligned); *At label right* — ends at the right edge of whichever of the clade's tip labels reaches furthest to the right; *Outline tips* — the right edge steps individually around each tip, creating a staircase silhouette |
 | **Padding** | Gap between the clade extent and the highlight border (in pixels) |
 | **Corners** | Corner-rounding radius (in pixels) |
 | **Colour by** | *User colour* (toolbar swatch) or any annotation key |
