@@ -479,7 +479,7 @@ export function createFilterControl(container, opts = {}) {
           colType = 'numeric';
         } else if (dt === 'date') {
           colType = 'date';
-        } else if (dt === 'categorical' || dt === 'ordinal') {
+        } else if (dt === 'categorical' || dt === 'ordinal' || dt === 'mutation') {
           colType = 'string';
         } else {
           continue; // skip list, etc.

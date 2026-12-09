@@ -29,7 +29,7 @@ Canonical reference for settings keys accepted in the `settings` object (URL `se
 | `branchLabelSpacing` | number or numeric string | `4` |
 | `branchLabelTypefaceKey` | string | `n/a` |
 | `branchLabelTypefaceStyle` | string | `n/a` |
-| `branchShape` | 'off' \| 'rectangle' \| 'ellipse' | `off` |
+| `branchShape` | 'off' \| 'rectangle' \| 'ellipse' \| 'mutation-rectangle' \| 'mutation-ellipse' | `off` |
 | `branchShape2Color` | CSS colour string | `#aaaaaa` |
 | `branchShape3Color` | CSS colour string | `#aaaaaa` |
 | `branchShape4Color` | CSS colour string | `#aaaaaa` |

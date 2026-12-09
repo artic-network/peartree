@@ -1041,6 +1041,17 @@ function _sectionBranchShapes() {
         items: [
           {
             type: 'row',
+            kind: 'select',
+            id: 'branch-shape-mutation',
+            rowId: 'branch-shape-mutation-row',
+            rowStyle: 'display:none',
+            title: 'Mutation annotation to draw: one shape per mutation on each branch',
+            label: 'Mutations',
+            labelIcon: 'bi bi-shuffle form-label-sm',
+            options: [],
+          },
+          {
+            type: 'row',
             kind: 'range',
             id: 'branch-shape-height-slider',
             min: 1,
@@ -1176,6 +1187,17 @@ function _sectionBranchShapes() {
             id: `branch-shape-${n}-detail`,
             className: 'pt-detail pt-sub-controls',
             items: [
+              {
+                type: 'row',
+                kind: 'select',
+                id: `branch-shape-${n}-mutation`,
+                rowId: `branch-shape-${n}-mutation-row`,
+                rowStyle: 'display:none',
+                title: `Mutation annotation to draw in branch shape group ${n}: one shape per mutation on each branch`,
+                label: 'Mutations',
+                labelIcon: 'bi bi-shuffle form-label-sm',
+                options: [],
+              },
               {
                 type: 'row',
                 kind: 'color',
@@ -3200,6 +3222,10 @@ ${window.buildParseLabelDialogHTML({ title: 'Parse Tip Names', subjectLabel: 'ti
           <option value="zero-positive">From zero</option>
           <option value="zero-one">0 → 1</option>
         </select>
+      </div>
+      <div class="pt-palette-row" id="annot-config-mutation-row" style="display:none" title="Which part of each mutation the palette is applied to">
+        <span class="pt-palette-label">Apply to <i class="bi bi-shuffle form-label-sm"></i></span>
+        <select class="pt-palette-select" id="annot-config-mutation-select"></select>
       </div>
       <div class="pt-palette-row">
         <span class="pt-palette-label">Palette <i class="bi bi-rainbow form-label-sm"></i></span>

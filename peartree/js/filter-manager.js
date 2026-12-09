@@ -57,6 +57,14 @@ function _evalCondition(cond, annotations, node = null) {
     if (op === '<') return v < t;
   }
 
+  // List values (e.g. the mutations on a branch): equality and set membership
+  // test the elements, so `= A82V` matches a list that contains A82V.
+  if (Array.isArray(raw) && (op === '=' || op === '!=' || op === 'in' || op === 'not in')) {
+    const wanted = (op === '=' || op === '!=') ? [cond.value] : (cond.values ?? []);
+    const hit = raw.some(e => wanted.some(v => String(v) === String(e)));
+    return (op === '=' || op === 'in') ? hit : !hit;
+  }
+
   // Equality
   if (op === '=')  return String(raw) === String(cond.value);
   if (op === '!=') return String(raw) !== String(cond.value);

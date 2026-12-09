@@ -589,4 +589,6 @@ Plain Newick strings with branch lengths and optional annotations are supported.
 
 ### Annotations
 
-Annotation values are auto-typed as **real**, **integer**, **categorical**, or **list**. Only non-list annotations are available in the *Colour by* dropdowns.
+Annotation values are auto-typed as **real**, **integer**, **date**, **mutation**, **categorical**, or **list**. Only non-list annotations are available in the *Colour by* dropdowns, except that lists of categories or mutations can colour Branch Shapes and appear in legends.
+
+**Mutations** are values such as `A82V` or `GP:A82V` (ancestral state, site, descendant state, with an optional gene prefix), singly or as a list. They are ordered by gene and site, treated as branch annotations, can be shown as Branch Labels, and are reversed on branches that change direction when the tree is rerooted.

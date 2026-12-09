@@ -6,10 +6,36 @@ import { computeLayoutFromGraph } from './tree-utils.js';
 import { dateToDecimalYear, isNumericType, TreeCalibration } from './phylograph.js';
 import { getSequentialPalette, getCategoricalPalette, lerpSequential,
          DEFAULT_CATEGORICAL_PALETTE, DEFAULT_SEQUENTIAL_PALETTE,
-         MISSING_DATA_COLOUR } from '@artic-network/pearcore/palettes.js';
+         MISSING_DATA_COLOUR, buildMutationColourScale, mutationPartLabel } from '@artic-network/pearcore/palettes.js';
 import { formatNumericAnnotationValue } from '@artic-network/pearcore/utils.js';
-import { isDiscreteAnnotationType, isContinuousAnnotationType } from '@artic-network/pearcore/annotation-utils.js';
+import { isDiscreteAnnotationType, isContinuousAnnotationType, getEffectiveAnnotationType } from '@artic-network/pearcore/annotation-utils.js';
 import { buildFont, TYPEFACES } from '@artic-network/pearcore/typefaces.js';
+
+/**
+ * The Branch Shape setting can be 'mutation-rectangle' / 'mutation-ellipse':
+ * a UI mode that ties the shape count and colour to a mutation annotation.
+ * The renderer only needs the underlying shape.
+ */
+/**
+ * A Set that reports every change.  The tip selection is held in one so that
+ * anything derived from it can tell when it has gone stale.
+ */
+class _TrackedSet extends Set {
+  constructor(values, onChange) {
+    super();
+    if (values) for (const v of values) super.add(v);
+    this._onChange = onChange;
+  }
+  add(v)    { this._onChange?.(); return super.add(v); }
+  delete(v) { this._onChange?.(); return super.delete(v); }
+  clear()   { this._onChange?.(); super.clear(); }
+}
+
+const _NO_IDS = new Set();
+
+function _baseBranchShape(shape) {
+  return typeof shape === 'string' ? shape.replace(/^mutation-/, '') : shape;
+}
 import { CircleShapeRenderer }  from './shape-renderer.js';
 import { AnnotationLabelRenderer } from './label-renderer.js';
 import {
@@ -201,6 +227,8 @@ export class TreeRenderer {
     this._fitLabelsMode   = false;
     this._labelsWereVisible = null;  // tracks label visibility for horizontal-scale recalc
     this._shiftHeld       = false;   // true while Shift key is held
+    this._mutationFocus = null;       // { key, labels:Set } — see toggleMutationFocus()
+    this._onMutationFocusChange = null;
     this._altHeld         = false;   // true while Alt/Option key is held (tooltip trigger)
     this._hypFocusScreenY = null;    // screen-Y focus for hyperbolic-stretch mode (persistent)
     this._hypStrength     = 0;       // 0..1 blend factor (animated)
@@ -431,7 +459,7 @@ export class TreeRenderer {
     }
 
     // ── Branch shapes ───────────────────────────────────────────────────────
-    this._branchShape          = s.branchShape          ?? 'off';
+    this._branchShape          = _baseBranchShape(s.branchShape ?? 'off');
     this._branchShapeHeightPct = +(s.branchShapeHeightPct ?? 50);
     this._branchShapeWidth     = +(s.branchShapeWidth     ?? 1);
     this._branchShapeAlign     = s.branchShapeAlign     ?? 'center';
@@ -451,7 +479,7 @@ export class TreeRenderer {
 
     this._branchShapesExtra = Array(3).fill('off');
     if (Array.isArray(s.branchShapesExtra)) {
-      s.branchShapesExtra.forEach((v, i) => { if (i < 3) this._branchShapesExtra[i] = v ?? 'off'; });
+      s.branchShapesExtra.forEach((v, i) => { if (i < 3) this._branchShapesExtra[i] = _baseBranchShape(v ?? 'off'); });
     }
     this._branchShapesExtraColors = Array(3).fill('#aaaaaa');
     if (Array.isArray(s.branchShapesExtraColors)) {
@@ -1445,6 +1473,7 @@ export class TreeRenderer {
    */
   setAnnotationSchema(schema) {
     this._annotationSchema = schema;
+    if (this._mutationFocus && !this._isMutationKey(this._mutationFocus.key)) this.clearMutationFocus();
     if (this._tipColourBy)            this._tipColourScale            = this._buildColourScale(this._tipColourBy);
     if (this._nodeColourBy)           this._nodeColourScale           = this._buildColourScale(this._nodeColourBy);
     if (this._branchColourBy)         this._branchColourScale         = this._buildColourScale(this._branchColourBy);
@@ -1635,6 +1664,8 @@ export class TreeRenderer {
     } else {
       this._annotationScaleModes.delete(key);
     }
+    // The focused categories belong to the previous way of colouring.
+    if (this._mutationFocus?.key === key) this.clearMutationFocus();
     if (this._tipColourBy            === key) this._tipColourScale            = this._buildColourScale(key);
     if (this._nodeColourBy           === key) this._nodeColourScale           = this._buildColourScale(key);
     if (this._branchColourBy         === key) this._branchColourScale         = this._buildColourScale(key);
@@ -1672,7 +1703,18 @@ export class TreeRenderer {
     }
 
     const scale = new Map();
-    if (isDiscreteAnnotationType(def)) {
+    if (getEffectiveAnnotationType(def) === 'mutation') {
+      // The palette may be applied to the whole mutation or to one part of it
+      // (gene, state or site); either way each distinct mutation gets an entry.
+      const { colours } = buildMutationColourScale(
+        def.values || [],
+        this._annotationScaleModes.get(key) ?? '',
+        this._annotationPaletteOverrides.get(key),
+        !!this._annotationPaletteReverses.get(key),
+        def.valueCounts,
+      );
+      for (const [v, c] of colours) scale.set(v, c);
+    } else if (isDiscreteAnnotationType(def)) {
       const paletteName = this._annotationPaletteOverrides.get(key);
       const palette = getCategoricalPalette(paletteName);
       const colours = this._annotationPaletteReverses.get(key) ? [...palette].reverse() : palette;
@@ -1942,6 +1984,10 @@ export class TreeRenderer {
     if (!countKey) return 1;
     const raw = this._statValue(node, countKey);
     if (Array.isArray(raw)) return Math.max(0, raw.length);
+    // A single-valued mutation annotation gives one shape where it is present.
+    if (this._annotationSchema?.get(countKey)?.dataType === 'mutation') {
+      return (raw != null && raw !== '' && raw !== '?') ? 1 : 0;
+    }
     const n = Number.isFinite(raw) ? raw : Number(raw);
     if (!Number.isFinite(n)) return 0;
     return Math.max(0, Math.min(99, Math.round(n)));
@@ -4015,8 +4061,8 @@ export class TreeRenderer {
 
   _drawBranchShapes(yWorldMin, yWorldMax) {
     if (!this.nodes) return;
-    if (this._branchShape === 'off') return;
     this._branchShapeHitRegions = [];
+    if (this._branchShape === 'off') return;
 
     const ctx = this.ctx;
     const baseShape = this._branchShape;
@@ -4100,7 +4146,8 @@ export class TreeRenderer {
       let drawnCount = 0;
       for (const set of laidOutSets) {
         const countRaw = set.countBy ? this._statValue(node, set.countBy) : null;
-        const countValues = Array.isArray(countRaw) ? countRaw : null;
+        const countValues = Array.isArray(countRaw) ? countRaw
+          : (this._annotationSchema?.get(set.countBy)?.dataType === 'mutation' ? [countRaw] : null);
 
         for (let i = 0; i < set.count; i++) {
           const x = cursorX + drawnCount * (shapeW + spacing);
@@ -4113,7 +4160,7 @@ export class TreeRenderer {
                 ? (set.colourValueFn?.(colourValue) ?? set.color)
                 : (set.colourFn(node) ?? set.color))
             : set.color) || this._branchShapeColor;
-          ctx.fillStyle = fillColor;
+          ctx.fillStyle = this._branchShapeFocusColour(set, node, elementValue) ?? fillColor;
           if (set.shape === 'ellipse') {
             ctx.beginPath();
             ctx.ellipse(x + shapeW / 2, y, shapeW / 2, shapeH / 2, 0, 0, Math.PI * 2);
@@ -5496,8 +5543,31 @@ export class TreeRenderer {
       }
     }
 
+    // Pass 3.7 – highlighted internal nodes (same marker as the MRCA node).
+    for (const id of this.selectedNodeIds) {
+      if (id === this._mrcaNodeId) continue;
+      const sn = this.nodeMap.get(id);
+      if (!sn || sn.isTip) continue;
+      const snx     = this._wx(sn.x);
+      const sny     = this._wy(sn.y);
+      const markerR = Math.max(nodeR * this.selectedNodeGrowthFactor + this.selectedNodeGrowth, this.selectedNodeMinSize);
+      ctx.globalAlpha = this.selectedNodeStrokeOpacity;
+      ctx.beginPath();
+      ctx.arc(snx, sny, markerR, 0, Math.PI * 2);
+      ctx.strokeStyle = this.selectedNodeStrokeColor;
+      ctx.lineWidth   = this.selectedNodeStrokeWidth;
+      ctx.stroke();
+      ctx.lineWidth   = 1;
+      ctx.globalAlpha = this.selectedNodeFillOpacity;
+      ctx.beginPath();
+      ctx.arc(snx, sny, markerR, 0, Math.PI * 2);
+      ctx.fillStyle = this.selectedNodeFillColor;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+
     // Pass 4 – hovered node: always visible in nodes-mode, distinct colour, minimum size
-    if (this._mode === 'nodes' && this._hoveredNodeId) {
+    if (this._mode === 'nodes' && this._hoveredNodeId && !this._hoveredBranchShapeKey) {
       const hn = this.nodeMap.get(this._hoveredNodeId);
       if (hn && this._drawCollapsedShapeMarker(hn, {
         ringColor:   this.nodeHoverStrokeColor,
@@ -5682,6 +5752,104 @@ export class TreeRenderer {
 
     // chain[0] is the deepest common ancestor = MRCA.
     return chain[0] ?? null;
+  }
+
+  // The tip selection is replaced and edited in place from many places; route
+  // it through a tracked Set so the highlighted-node set below can be dropped
+  // as soon as the selection changes in any way.
+  get _selectedTipIds() { return this.__selectedTipIds; }
+  set _selectedTipIds(values) {
+    this.__selectionVersion = (this.__selectionVersion ?? 0) + 1;
+    this.__selectedTipIds = new _TrackedSet(values, () => { this.__selectionVersion++; });
+  }
+
+  // ── Mutation focus ────────────────────────────────────────────────────────
+  // Picking a mutation category (by clicking a mutation shape or a legend row)
+  // keeps the palette colour on the mutation shapes in that category and draws
+  // all other shapes of that annotation in the User Colour.  A category is
+  // whatever the annotation's palette is applied to: the whole mutation, gene,
+  // state, state change or site.
+
+  /** True when `key` names a mutation annotation (single-valued or a list). */
+  _isMutationKey(key) {
+    return !!key && getEffectiveAnnotationType(this._annotationSchema?.get(key)) === 'mutation';
+  }
+
+  /** The focused categories of annotation `key`, or null when it has no focus. */
+  mutationFocusLabels(key) {
+    return this._mutationFocus?.key === key ? this._mutationFocus.labels : null;
+  }
+
+  /**
+   * Focus on one category of a mutation annotation.  With `additive` the
+   * category is added to (or, if already there, removed from) the current
+   * focus on the same annotation; otherwise it replaces the focus.
+   */
+  toggleMutationFocus(key, label, additive = false) {
+    if (!key || label == null) return;
+    const cur = this._mutationFocus;
+    if (additive && cur && cur.key === key) {
+      const labels = new Set(cur.labels);
+      if (labels.has(label)) labels.delete(label); else labels.add(label);
+      this._mutationFocus = labels.size > 0 ? { key, labels } : null;
+    } else {
+      this._mutationFocus = { key, labels: new Set([label]) };
+    }
+    this._dirty = true;
+    this._onMutationFocusChange?.();
+  }
+
+  clearMutationFocus() {
+    if (!this._mutationFocus) return;
+    this._mutationFocus = null;
+    this._dirty = true;
+    this._onMutationFocusChange?.();
+  }
+
+  /**
+   * Fill colour for one branch shape while a mutation focus is active, or null
+   * when the focus does not apply to it (no focus, or the shape set does not
+   * draw the focused annotation) and the ordinary colour should be used.
+   * @param {object} set           shape set ({countBy, color})
+   * @param {object} node          node whose branch the shape is on
+   * @param {any}    elementValue  the mutation the shape stands for
+   */
+  _branchShapeFocusColour(set, node, elementValue) {
+    const focus = this._mutationFocus;
+    if (!focus || set.countBy !== focus.key || elementValue == null) return null;
+    const key  = focus.key;
+    const mode = this._annotationScaleModes.get(key) ?? '';
+    if (focus.labels.has(mutationPartLabel(elementValue, mode, this._annotationSchema?.get(key)?.valueCounts))) {
+      // In focus: the annotation's palette colour, whatever the set's Colour by.
+      const def = this._annotationSchema?.get(key);
+      const sig = `${key}|${mode}|${this._annotationPaletteOverrides.get(key) ?? ''}|${!!this._annotationPaletteReverses.get(key)}`;
+      const memo = this._mutationFocusScale;
+      if (!memo || memo.sig !== sig || memo.values !== def?.values) {
+        this._mutationFocusScale = { sig, values: def?.values, scale: this._buildColourScale(key) };
+      }
+      return this._colourFromScale(elementValue, this._mutationFocusScale.scale);
+    }
+    // Out of focus: the User Colour painted on the node, else the shape colour.
+    const user = node.annotations?.user_colour;
+    return (user != null && user !== '' && user !== '?') ? user : (set.color || this._branchShapeColor);
+  }
+
+  /**
+   * Highlight a set of internal nodes (e.g. those whose branch carries a
+   * mutation picked in a legend).  The highlight lasts until the tip selection
+   * next changes, so set the tip selection first.
+   * @param {Iterable<string>} ids
+   */
+  setSelectedNodeIds(ids) {
+    this._selectedNodeIds        = new Set(ids);
+    this._selectedNodeIdsVersion = this.__selectionVersion;
+    this._dirty = true;
+  }
+
+  /** The currently highlighted internal nodes (empty once the selection has changed). */
+  get selectedNodeIds() {
+    return this._selectedNodeIds && this._selectedNodeIdsVersion === this.__selectionVersion
+      ? this._selectedNodeIds : _NO_IDS;
   }
 
   /** Recompute and cache the MRCA node id based on the current selection. */
@@ -6056,6 +6224,18 @@ export class TreeRenderer {
       const mx   = e.clientX - rect.left;
       const my   = e.clientY - rect.top;
 
+      // Mutation shapes: clicking one focuses on its category (Cmd/Ctrl-click
+      // adds or removes a category); a click anywhere else clears the focus.
+      const mutShapeHit = this._findBranchShapeAtScreen(mx, my);
+      if (mutShapeHit && mutShapeHit.value != null && this._isMutationKey(mutShapeHit.key)) {
+        const mode = this._annotationScaleModes.get(mutShapeHit.key) ?? '';
+        this.toggleMutationFocus(mutShapeHit.key,
+          mutationPartLabel(mutShapeHit.value, mode, this._annotationSchema?.get(mutShapeHit.key)?.valueCounts),
+          e.metaKey || e.ctrlKey);
+        return;
+      }
+      this.clearMutationFocus();
+
       // Branches mode: fix a branch selection point or clear it.
       if (this._mode === 'branches') {
         const hit = this._findBranchAtScreen(mx, my);
@@ -6244,12 +6424,26 @@ export class TreeRenderer {
         } else {
           const hovered   = this._findNodeAtScreen(mx, my);
           const shapeHit  = this._findLabelShapeAtScreen(mx, my);
+          // A branch shape (e.g. a mutation) under the pointer is reported in
+          // this mode too, unless a node or label shape is there.
+          const branchShapeHit = (hovered || shapeHit) ? null : this._findBranchShapeAtScreen(mx, my);
           // Shape hit takes priority for node id (and adds shape index).
-          const newId       = shapeHit ? shapeHit.nodeId : (hovered ? hovered.id : null);
+          const newId       = shapeHit ? shapeHit.nodeId
+                            : hovered ? hovered.id
+                            : (branchShapeHit ? branchShapeHit.nodeId : null);
           const newShapeIdx = shapeHit ? shapeHit.shapeIdx : null;
-          if (newId !== this._hoveredNodeId || newShapeIdx !== this._hoveredShapeIdx) {
+          const newBranchShapeValue = branchShapeHit?.value ?? null;
+          const newBranchShapeKey   = branchShapeHit?.key ?? null;
+          const newBranchShapeSet   = branchShapeHit?.setIndex ?? null;
+          if (newId !== this._hoveredNodeId || newShapeIdx !== this._hoveredShapeIdx ||
+              newBranchShapeValue !== this._hoveredBranchShapeValue ||
+              newBranchShapeKey !== this._hoveredBranchShapeKey ||
+              newBranchShapeSet !== this._hoveredBranchShapeSetIndex) {
             this._hoveredNodeId   = newId;
             this._hoveredShapeIdx = newShapeIdx;
+            this._hoveredBranchShapeValue    = newBranchShapeValue;
+            this._hoveredBranchShapeKey      = newBranchShapeKey;
+            this._hoveredBranchShapeSetIndex = newBranchShapeSet;
             this.canvas.style.cursor = newId
               ? (this._spaceDown ? 'grab' : 'pointer')
               : (this._spaceDown ? 'grab' : 'default');

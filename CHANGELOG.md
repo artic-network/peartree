@@ -4,6 +4,18 @@
 
 ### Features
 
+- Add a **mutation** annotation type. Annotations whose values are all mutations of the form `A82V` or `GP:A82V` (ancestral state, site, descendant state, with an optional gene prefix) are detected automatically, as single values or as lists.
+  - Mutations are ordered by gene, then site (as a number), then ancestral state, then descendant state, in legends and anywhere else their values are listed.
+  - They are marked as branch annotations automatically, and can be shown as Branch Labels and Branch Shapes (one shape per mutation).
+  - Branch Shapes gain *Mutations (Rectangle)* and *Mutations (Ellipse)* options when the tree has mutation annotations. A **Mutations** selector then chooses the annotation, which sets the number of shapes and, by default, their colour. Shape rows 2–4 work the same way.
+  - The colour settings for a mutation annotation have an **Apply to** option: colour by the whole mutation, the gene, the ancestral state, the descendant state, the state change (each observed ancestral→descendant pair), the site (as discrete categories or on a continuous gradient), or the number of times the mutation occurs in the tree (likewise discrete or continuous). Legends list the chosen part.
+  - Clicking a category in the legend of a mutation annotation selects every branch with a matching mutation: internal nodes are highlighted and tips are selected. The category is whatever the legend is showing (whole mutation, gene, state, state change or site).
+  - Holding Alt/Option while hovering over a mutation shape shows a pop-up with the mutation's gene, site, state change, the branch it is on and how many times it occurs in the tree, with the palette colour shown against the part being coloured.
+  - Holding Alt/Option while hovering over a legend shows a pop-up about the annotation and the entry under the pointer: for a category, its colour and how many tips (and internal nodes) have it; for a mutation legend, the gene, site and state change, or the number of mutations and branches in the category; for a continuous legend, the value and colour at the pointer and the range.
+  - Mutation focus: clicking a mutation shape, or a category in a mutation legend, keeps the palette colour on the shapes in that category and draws the rest in the User Colour. Cmd/Ctrl-click adds or removes categories; clicking anywhere else on the tree clears it.
+  - Delimited text such as `A82V;T12I` in an imported CSV column is read as a list of mutations.
+  - Rerooting reverses the mutations on branches whose direction changes (`A82V` becomes `V82A`), and keeps the mutations on the old root branch.
+  - Filters using `=`, `!=`, *in* and *not in* now match individual elements of list annotations.
 - Collapsed clades can be drawn as a circle, a square or an equilateral triangle as well as the existing clade triangle (**Shape** in the Collapsed Clades section). The shape is centred at the position of the clade's latest (most divergent) tip, its earliest tip or the midpoint between them (**Position**), and sized by its number of tips: **Max size** sets the width for the largest collapsed clade and **Size by** makes either the area or the radius proportional to the tip count. No node shape is drawn at the root of a clade collapsed to one of these shapes, and the hover and selection markers are drawn on the shape itself. SVG export matches.
 - A **Spacing** control for circle, square and triangle collapsed clades sets the vertical space each is given: from a single tip's worth (0%) to enough that neighbouring shapes do not overlap when the tree is fitted to the window (100%).
 - Collapsed clade shapes have their own **Halo** width and **Halo col.** colour controls, saved with the theme like the tip and node shape halos; previously they followed the tip shape halo. The halo is now included in SVG export.
@@ -12,7 +24,13 @@
 
 ### Fixes
 
+- Unquoted annotation values containing a colon (e.g. `[&mutations={GP:A82V}]`) are now read correctly from Newick and NEXUS files.
+- Legend selectors now offer categorical list annotations as soon as a tree is loaded.
 - The collapsed clade **Span** control is now a percentage: 0% gives every collapsed clade the height of a single tip and 100% gives each the height of the tips it contains. Changing it, or collapsing and expanding clades, no longer refits the view or alters the slider's range. It applies to clade triangles only and is hidden for the other shapes, which use **Spacing** instead.
+
+### Internal / maintenance
+
+- Add unit tests for mutation parsing, ordering, schema inference and rerooting to pearcore (`npm test` in `pearcore/`).
 
 ## v1.3.3
 

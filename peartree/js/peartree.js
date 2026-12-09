@@ -12,11 +12,13 @@ import { CATEGORICAL_PALETTES, SEQUENTIAL_PALETTES,
          DEFAULT_CATEGORICAL_PALETTE, DEFAULT_SEQUENTIAL_PALETTE,
          getCategoricalPalette, getSequentialPalette,
          setUserCategoricalPalettes, setUserSequentialPalettes,
-         allCategoricalPalettes, allSequentialPalettes } from '@artic-network/pearcore/palettes.js';
+         allCategoricalPalettes, allSequentialPalettes,
+         MUTATION_COLOUR_MODES, mutationModeIsContinuous, mutationPartLabel } from '@artic-network/pearcore/palettes.js';
 import { createAnnotImporter } from '@artic-network/pearcore/annotation-io.js';
 import { createAnnotCurator  } from '@artic-network/pearcore/annotation-manager.js';
 import { coerceNumericAnnotationValues, isNumericAnnotationToken,
-         getEffectiveAnnotationType, isDiscreteAnnotationType, isContinuousAnnotationType } from '@artic-network/pearcore/annotation-utils.js';
+         getEffectiveAnnotationType, isDiscreteAnnotationType, isContinuousAnnotationType,
+         splitMutationString, refreshMutationValues, parseMutation } from '@artic-network/pearcore/annotation-utils.js';
 import { createFilterControl } from './filter-control.js';
 import { createFilterManager } from './filter-manager.js';
 import { createPaletteManager } from '@artic-network/pearcore/palette-manager.js';
@@ -649,6 +651,8 @@ async function _initCore(root = document) {
   const annotConfigPaletteReverse = $('annot-config-palette-reverse');
   const annotConfigPalettePreview = $('annot-config-palette-preview');
   const annotConfigScaleRow      = $('annot-config-scale-row');
+  const annotConfigMutationRow    = $('annot-config-mutation-row');
+  const annotConfigMutationSelect = $('annot-config-mutation-select');
   const annotConfigScaleSelect   = $('annot-config-scale-select');
   const tipLabelShapeExtraSectionEls    = Array.from({length: EXTRA_SHAPE_COUNT}, (_, i) => $(`tip-label-shape-${i + 2}-section`));
   const tipLabelShapeExtraDetailEls     = Array.from({length: EXTRA_SHAPE_COUNT}, (_, i) => $(`tip-label-shape-${i + 2}-detail`));
@@ -969,6 +973,150 @@ async function _initCore(root = document) {
     row.style.display = (annotKey && annotKey !== 'user_colour') ? '' : 'none';
   }
 
+  // ── Mutation branch shapes ────────────────────────────────────────────────
+  // 'Mutations (Rectangle)' and 'Mutations (Ellipse)' are Branch Shape options
+  // offered when the tree has mutation annotations.  In that mode a Mutations
+  // selector replaces 'No.': it picks the mutation annotation, which is used as
+  // the shape count (one shape per mutation) and, by default, the colour.
+
+  const _MUTATION_SHAPES = [
+    { value: 'mutation-rectangle', label: 'Mutations (Rectangle)' },
+    { value: 'mutation-ellipse',   label: 'Mutations (Ellipse)' },
+  ];
+  const _isMutationShape = v => typeof v === 'string' && v.startsWith('mutation-');
+
+  /** Add or remove the two Mutations options of a Branch Shape selector. */
+  function _setMutationShapeOptions(sel, present) {
+    if (!sel) return;
+    for (const { value, label } of _MUTATION_SHAPES) {
+      const existing = [...sel.options].find(o => o.value === value);
+      if (present && !existing) {
+        const opt = document.createElement('option');
+        opt.value = value; opt.textContent = label;
+        sel.appendChild(opt);
+      } else if (!present && existing) {
+        existing.remove();
+      }
+    }
+  }
+
+  /** Set a Branch Shape selector, adding the Mutations options if the value needs them. */
+  function _setBranchShapeValue(sel, value) {
+    if (_isMutationShape(value)) _setMutationShapeOptions(sel, true);
+    sel.value = value;
+  }
+
+  /** The controls of branch shape set j (0 = first shape, 1–3 = Shape 2–4). */
+  function _branchShapeSetEls(j) {
+    const n = j + 1;
+    return j === 0
+      ? { shape: branchShapeEl, color: branchShapeColorEl, colourBy: branchShapeColourByEl,
+          countBy: branchShapeCountByEl, configureRow: branchShapeConfigureRow,
+          mutation: $('branch-shape-mutation'), mutationRow: $('branch-shape-mutation-row') }
+      : { shape: branchShapeExtraEls[j - 1], color: branchShapeExtraColors[j - 1],
+          colourBy: branchShapeExtraColourBys[j - 1], countBy: branchShapeExtraCountBys[j - 1],
+          configureRow: branchShapeExtraConfigureRows[j - 1],
+          mutation: $(`branch-shape-${n}-mutation`), mutationRow: $(`branch-shape-${n}-mutation-row`) };
+  }
+
+  /**
+   * Bring the Branch Shapes controls into line with the schema and with each
+   * set's shape mode.  Call after the colour-by / count-by selectors have been
+   * (re)populated.  `adopt` is the index of a set whose shape or mutation
+   * annotation the user has just chosen: its colour-by is set to that annotation.
+   */
+  function _syncMutationShapeUI(schema, { adopt = null } = {}) {
+    const keys = [];
+    for (const [name, def] of schema ?? []) {
+      if (def.groupMember) continue;
+      if (getEffectiveAnnotationType(def) === 'mutation') keys.push(name);
+    }
+    const hasMut = keys.length > 0;
+
+    for (let j = 0; j < 4; j++) {
+      const el = _branchShapeSetEls(j);
+      if (!el.shape || !el.mutation) continue;
+
+      // A saved mutation shape cannot apply to a tree with no mutation annotations.
+      if (_isMutationShape(el.shape.value) && !hasMut && schema && schema.size > 0) el.shape.value = 'off';
+      const mode = _isMutationShape(el.shape.value);
+      _setMutationShapeOptions(el.shape, hasMut || mode);
+
+      const colourRow = el.colourBy?.closest('.pt-palette-row');
+      const colorRow  = el.color?.closest('.pt-palette-row');
+      const countRow  = el.countBy?.closest('.pt-palette-row');
+      if (el.mutationRow) el.mutationRow.style.display = mode ? '' : 'none';
+      if (countRow) countRow.style.display = mode ? 'none' : '';
+
+      // 'Colour by' sits directly under the Mutations selector in mutation
+      // mode, and in its usual place under 'Colour' otherwise.
+      const anchor = mode ? el.mutationRow : colorRow;
+      if (anchor && colourRow) {
+        anchor.after(colourRow);
+        if (el.configureRow) colourRow.after(el.configureRow);
+      }
+
+      const prevKey = el.mutation.value;
+      while (el.mutation.options.length > 0) el.mutation.remove(0);
+      for (const k of keys) {
+        const opt = document.createElement('option');
+        opt.value = k; opt.textContent = schema.get(k).label ?? k;
+        el.mutation.appendChild(opt);
+      }
+      el.mutation.disabled = !hasMut;
+
+      if (mode && hasMut) {
+        // On an explicit choice the Mutations selector leads; otherwise it
+        // follows the (saved) count-by annotation.
+        const key = (adopt === j && keys.includes(prevKey)) ? prevKey
+                  : keys.includes(el.countBy.value)         ? el.countBy.value
+                  : keys.includes(prevKey)                   ? prevKey
+                  : keys[0];
+        el.mutation.value = key;
+        if (![...el.countBy.options].some(o => o.value === key)) {
+          const opt = document.createElement('option');
+          opt.value = key; opt.textContent = schema.get(key).label ?? key;
+          el.countBy.appendChild(opt);
+        }
+        el.countBy.value = key;
+
+        // Colour by: Theme, User Colour, or the chosen mutation annotation.
+        const wasColour = el.colourBy.value;
+        while (el.colourBy.options.length > 2) el.colourBy.remove(2);
+        const opt = document.createElement('option');
+        opt.value = key; opt.textContent = schema.get(key).label ?? key;
+        el.colourBy.appendChild(opt);
+        el.colourBy.value = (adopt !== j && (wasColour === '' || wasColour === 'user_colour')) ? wasColour : key;
+      }
+      _updateConfigureBtn(el.configureRow, el.colourBy?.value ?? '');
+    }
+  }
+
+  /**
+   * Respond to a change of Branch Shape selector j, or (fromMutationSelect) of
+   * its Mutations selector.
+   */
+  function _onBranchShapeModeChange(j, { fromMutationSelect = false } = {}) {
+    const schema = graph?.annotationSchema ?? renderer?._annotationSchema ?? null;
+    if (!schema) return;
+    const el = _branchShapeSetEls(j);
+    const mode = _isMutationShape(el.shape?.value);
+    // The count-by annotation is what is stored, so a choice in the Mutations
+    // selector is written there before the selectors are rebuilt.
+    if (mode && fromMutationSelect && el.mutation?.value) {
+      if (![...el.countBy.options].some(o => o.value === el.mutation.value)) {
+        const opt = document.createElement('option');
+        opt.value = opt.textContent = el.mutation.value;
+        el.countBy.appendChild(opt);
+      }
+      el.countBy.value = el.mutation.value;
+    }
+    // Repopulate the full colour-by lists (a set leaving mutation mode gets its
+    // unrestricted list back), then apply the new mode.
+    _refreshAnnotationUIs(schema, { autoSelectDate: false });
+    if (mode) _syncMutationShapeUI(schema, { adopt: j });
+  }
+
   /** Open the annotation colour-config modal for the given annotation key. */
   function openAnnotConfig(key) {
     if (!key || key === 'user_colour') return;
@@ -980,7 +1128,7 @@ async function _initCore(root = document) {
     if (annotConfigInfo) {
       const lines = [];
       if (def) {
-        const typeLabels = { real: 'Continuous', integer: 'Integer', proportion: 'Proportion', percentage: 'Percentage', categorical: 'Categorical', ordinal: 'Ordinal', date: 'Date', list: 'List' };
+        const typeLabels = { real: 'Continuous', integer: 'Integer', proportion: 'Proportion', percentage: 'Percentage', categorical: 'Categorical', ordinal: 'Ordinal', mutation: 'Mutation', date: 'Date', list: 'List' };
         const effectiveType = getEffectiveAnnotationType(def);
         const typeLabel = def.dataType === 'list'
           ? `List(${typeLabels[effectiveType] ?? effectiveType ?? 'Unknown'})`
@@ -1000,22 +1148,28 @@ async function _initCore(root = document) {
       }
       annotConfigInfo.innerHTML = lines.join('<br>');
     }
-    // Populate palette select
-    if (annotConfigPaletteSelect) {
-      const isCat = isDiscreteAnnotationType(def);
-      const palettes = isCat ? allCategoricalPalettes() : allSequentialPalettes();
-      const defPal   = isCat ? DEFAULT_CATEGORICAL_PALETTE : DEFAULT_SEQUENTIAL_PALETTE;
-      const stored   = annotationPalettes.get(key) ?? defPal;
-      const isRev    = !!annotationPaletteReverses.get(key);
-      annotConfigPaletteSelect.innerHTML = '';
-      for (const name of Object.keys(palettes)) {
-        const opt = document.createElement('option');
-        opt.value = name; opt.textContent = name;
-        annotConfigPaletteSelect.appendChild(opt);
+    // Mutation annotations: which part of the mutation the palette applies to.
+    const isMutation = !!def && getEffectiveAnnotationType(def) === 'mutation';
+    if (annotConfigMutationRow && annotConfigMutationSelect) {
+      annotConfigMutationRow.style.display = isMutation ? '' : 'none';
+      if (isMutation) {
+        if (annotConfigMutationSelect.options.length === 0) {
+          for (const { value, label } of MUTATION_COLOUR_MODES) {
+            const opt = document.createElement('option');
+            opt.value = value; opt.textContent = label;
+            annotConfigMutationSelect.appendChild(opt);
+          }
+        }
+        // The Gene option only makes sense when some mutation has a gene prefix.
+        const hasGene = (def.values || []).some(v => String(v).includes(':'));
+        const mode = annotationScaleModes.get(key) ?? '';
+        for (const opt of annotConfigMutationSelect.options) {
+          if (opt.value === 'mutation-gene') opt.disabled = !hasGene && mode !== 'mutation-gene';
+        }
+        annotConfigMutationSelect.value = MUTATION_COLOUR_MODES.some(m => m.value === mode) ? mode : '';
       }
-      annotConfigPaletteSelect.value = [...annotConfigPaletteSelect.options].some(o => o.value === stored) ? stored : defPal;
-      if (annotConfigPaletteReverse) annotConfigPaletteReverse.checked = isRev;
     }
+    _populateAnnotConfigPalette(key, def);
     // Show/populate scale mode row only for numeric annotations
     if (annotConfigScaleRow && annotConfigScaleSelect) {
       const isNumeric = def && (isNumericType(def.dataType) || isContinuousAnnotationType(def));
@@ -1025,12 +1179,37 @@ async function _initCore(root = document) {
         annotConfigScaleSelect.value = [...annotConfigScaleSelect.options].some(o => o.value === sm) ? sm : '';
       }
     }
-    // Render palette preview
-    {
-      const isCat = isDiscreteAnnotationType(def);
-      _renderAnnotConfigPreview(annotConfigPaletteSelect?.value ?? '', isCat, !!annotConfigPaletteReverse?.checked);
-    }
     annotConfigOverlay?.classList.add('open');
+  }
+
+  /**
+   * True when `key` takes a categorical palette.  A mutation annotation does,
+   * except when coloured by site on a continuous scale.
+   */
+  function _annotUsesCategoricalPalette(key, def) {
+    if (!isDiscreteAnnotationType(def)) return false;
+    if (getEffectiveAnnotationType(def) === 'mutation' &&
+        mutationModeIsContinuous(annotationScaleModes.get(key) ?? '')) return false;
+    return true;
+  }
+
+  /** Fill the colour-config modal's palette selector and preview for `key`. */
+  function _populateAnnotConfigPalette(key, def) {
+    if (!annotConfigPaletteSelect) return;
+    const isCat    = _annotUsesCategoricalPalette(key, def);
+    const palettes = isCat ? allCategoricalPalettes() : allSequentialPalettes();
+    const defPal   = isCat ? DEFAULT_CATEGORICAL_PALETTE : DEFAULT_SEQUENTIAL_PALETTE;
+    const stored   = annotationPalettes.get(key) ?? defPal;
+    const isRev    = !!annotationPaletteReverses.get(key);
+    annotConfigPaletteSelect.innerHTML = '';
+    for (const name of Object.keys(palettes)) {
+      const opt = document.createElement('option');
+      opt.value = name; opt.textContent = name;
+      annotConfigPaletteSelect.appendChild(opt);
+    }
+    annotConfigPaletteSelect.value = [...annotConfigPaletteSelect.options].some(o => o.value === stored) ? stored : defPal;
+    if (annotConfigPaletteReverse) annotConfigPaletteReverse.checked = isRev;
+    _renderAnnotConfigPreview(annotConfigPaletteSelect.value, isCat, isRev);
   }
 
   /**
@@ -1607,7 +1786,7 @@ async function _initCore(root = document) {
     if (Array.isArray(s.tipLabelShapeExtraColourBys)) {
       s.tipLabelShapeExtraColourBys.forEach((v, i) => { if (tipLabelShapeExtraColourBys[i]) tipLabelShapeExtraColourBys[i].value = v; });
     }
-    if (branchShapeEl && s.branchShape) branchShapeEl.value = s.branchShape;
+    if (branchShapeEl && s.branchShape) _setBranchShapeValue(branchShapeEl, s.branchShape);
     if (branchShapeHeightSlider && s.branchShapeHeightPct != null) {
       branchShapeHeightSlider.value = s.branchShapeHeightPct;
       $('branch-shape-height-value').textContent = s.branchShapeHeightPct;
@@ -1630,7 +1809,7 @@ async function _initCore(root = document) {
     }
     if (branchShapeHaloColorEl && s.branchShapeHaloColor) branchShapeHaloColorEl.value = s.branchShapeHaloColor;
     if (Array.isArray(s.branchShapesExtra)) {
-      s.branchShapesExtra.forEach((v, i) => { if (branchShapeExtraEls[i]) branchShapeExtraEls[i].value = v; });
+      s.branchShapesExtra.forEach((v, i) => { if (branchShapeExtraEls[i]) _setBranchShapeValue(branchShapeExtraEls[i], v); });
     }
     if (Array.isArray(s.branchShapesExtraColors)) {
       s.branchShapesExtraColors.forEach((v, i) => { if (branchShapeExtraColors[i] && v) branchShapeExtraColors[i].value = v; });
@@ -2062,6 +2241,9 @@ async function _initCore(root = document) {
       _applyAxisTypeface();
       renderer.setMode('nodes');
       renderer.setNodeLabelAnnotation(null);
+      // Branch shapes are back to 'off': leave mutation mode and restore the
+      // full colour-by lists.
+      if (graph?.annotationSchema) _refreshAnnotationUIs(graph.annotationSchema, { autoSelectDate: false });
       // Push all DOM state (including shape = 'off') to the renderer in one pass.
       renderer.setSettings(_buildRendererSettings());
       applyLegend();
@@ -2879,7 +3061,7 @@ async function _initCore(root = document) {
     tipLabelShapeSizeSlider.value = _saved.tipLabelShapeSize;
     $('tip-label-shape-size-value').textContent = _saved.tipLabelShapeSize;
   }
-  if (branchShapeEl && _saved.branchShape) branchShapeEl.value = _saved.branchShape;
+  if (branchShapeEl && _saved.branchShape) _setBranchShapeValue(branchShapeEl, _saved.branchShape);
   if (branchShapeHeightSlider && _saved.branchShapeHeightPct != null) {
     branchShapeHeightSlider.value = _saved.branchShapeHeightPct;
     $('branch-shape-height-value').textContent = _saved.branchShapeHeightPct;
@@ -2900,7 +3082,7 @@ async function _initCore(root = document) {
   }
   if (branchShapeHaloColorEl && _saved.branchShapeHaloColor) branchShapeHaloColorEl.value = _saved.branchShapeHaloColor;
   if (Array.isArray(_saved.branchShapesExtra)) {
-    _saved.branchShapesExtra.forEach((v, i) => { if (branchShapeExtraEls[i]) branchShapeExtraEls[i].value = v; });
+    _saved.branchShapesExtra.forEach((v, i) => { if (branchShapeExtraEls[i]) _setBranchShapeValue(branchShapeExtraEls[i], v); });
   }
   if (Array.isArray(_saved.branchShapesExtraColors)) {
     _saved.branchShapesExtraColors.forEach((v, i) => { if (branchShapeExtraColors[i] && v) branchShapeExtraColors[i].value = v; });
@@ -3183,11 +3365,65 @@ async function _initCore(root = document) {
   );
   renderer.setLegendRenderer(legendRenderer);
 
+  /**
+   * The legend categories of a mutation annotation that a node's branch falls
+   * under: one label per mutation on the branch, for the part of the mutation
+   * (whole label, gene, state, state change or site) the legend is showing.
+   */
+  function _mutationLegendLabels(node, key) {
+    const raw = node.annotations?.[key];
+    if (raw == null || raw === '' || raw === '?') return [];
+    const mode = annotationScaleModes.get(key) ?? '';
+    const labels = [];
+    const counts = renderer._annotationSchema?.get(key)?.valueCounts;
+    for (const m of (Array.isArray(raw) ? raw : [raw])) {
+      const label = mutationPartLabel(m, mode, counts);
+      if (label != null) labels.push(label);
+    }
+    return labels;
+  }
+
+  /**
+   * Legend click on a mutation annotation: select every node whose branch has a
+   * mutation in the clicked category — internal nodes are highlighted, tips
+   * join the tip selection.  Returns false when `key` is not a mutation
+   * annotation, leaving the ordinary tip-value selection to run.
+   */
+  function _legendMutationClick(key, value, additive) {
+    const def = renderer._annotationSchema?.get(key);
+    if (getEffectiveAnnotationType(def) !== 'mutation') return false;
+    const tipIds = [], nodeIds = [];
+    for (const [id, n] of renderer.nodeMap) {
+      if (!_mutationLegendLabels(n, key).includes(value)) continue;
+      (n.isTip ? tipIds : nodeIds).push(id);
+    }
+    let tips = new Set(tipIds), nodes = new Set(nodeIds);
+    const prevTips = renderer._selectedTipIds, prevNodes = renderer.selectedNodeIds;
+    if (additive && (prevTips.size > 0 || prevNodes.size > 0)) {
+      // Cmd/Ctrl-click toggles this category within the current selection.
+      const allSelected = tipIds.every(id => prevTips.has(id)) && nodeIds.every(id => prevNodes.has(id));
+      tips = new Set(prevTips); nodes = new Set(prevNodes);
+      for (const id of tipIds)  { if (allSelected) tips.delete(id);  else tips.add(id); }
+      for (const id of nodeIds) { if (allSelected) nodes.delete(id); else nodes.add(id); }
+    }
+    // Keep the palette colour on this category's shapes; the rest go to User Colour.
+    renderer.toggleMutationFocus(key, value, additive);
+    renderer._selectedTipIds = tips;
+    renderer.setSelectedNodeIds(nodes);   // after the tip selection, which resets it
+    renderer._mrcaNodeId = null;
+    if (renderer._onNodeSelectChange) renderer._onNodeSelectChange(tips.size > 0);
+    renderer._dirty = true;
+    return true;
+  }
+
+  renderer._onMutationFocusChange = () => _syncLegendSelection();
+
   // Clicking a categorical legend entry selects all tips with that annotation value.
   legendRenderer.onCategoryClick = (value, additive) => {
     if (!renderer.nodeMap) return;
     const key = legendRenderer._annotation;
     if (!key) return;
+    if (_legendMutationClick(key, value, additive)) return;
     const ids = [];
     for (const [id, n] of renderer.nodeMap) {
       if (!n.isTip) continue;
@@ -3211,6 +3447,7 @@ async function _initCore(root = document) {
     if (!renderer.nodeMap) return;
     const key2 = legendRenderer._annotation2;
     if (!key2) return;
+    if (_legendMutationClick(key2, value, additive)) return;
     const ids = [];
     for (const [id, n] of renderer.nodeMap) {
       if (!n.isTip) continue;
@@ -3233,6 +3470,7 @@ async function _initCore(root = document) {
     if (!renderer.nodeMap) return;
     const key3 = legendRenderer._annotation3;
     if (!key3) return;
+    if (_legendMutationClick(key3, value, additive)) return;
     const ids = [];
     for (const [id, n] of renderer.nodeMap) {
       if (!n.isTip) continue;
@@ -3255,6 +3493,7 @@ async function _initCore(root = document) {
     if (!renderer.nodeMap) return;
     const key4 = legendRenderer._annotation4;
     if (!key4) return;
+    if (_legendMutationClick(key4, value, additive)) return;
     const ids = [];
     for (const [id, n] of renderer.nodeMap) {
       if (!n.isTip) continue;
@@ -3286,7 +3525,8 @@ async function _initCore(root = document) {
       selectedTipFillEl.value,
     );
     const selIds = renderer._selectedTipIds;
-    const hasSelection = selIds?.size > 0;
+    const selNodeIds = renderer.selectedNodeIds;
+    const hasSelection = selIds?.size > 0 || selNodeIds.size > 0;
     const legends = [
       { n: 1, key: legendRenderer._annotation },
       { n: 2, key: legendRenderer._annotation2 },
@@ -3294,12 +3534,21 @@ async function _initCore(root = document) {
       { n: 4, key: legendRenderer._annotation4 },
     ];
     for (const { n, key } of legends) {
-      if (!key || !hasSelection) {
+      // Categories in a mutation focus are shown as selected in the legend.
+      const focusLabels = key ? renderer.mutationFocusLabels?.(key) : null;
+      if (!key || (!hasSelection && !focusLabels)) {
         legendRenderer.setSelectedValues(n, null);
         continue;
       }
-      const values = new Set();
+      const values = new Set(focusLabels ?? []);
+      const isMutation = getEffectiveAnnotationType(renderer._annotationSchema?.get(key)) === 'mutation';
       for (const [id, node] of renderer.nodeMap) {
+        if (isMutation) {
+          // Mutation legends list parts of mutations and cover internal branches too.
+          if (!(node.isTip ? selIds.has(id) : selNodeIds.has(id))) continue;
+          for (const label of _mutationLegendLabels(node, key)) values.add(label);
+          continue;
+        }
         if (!node.isTip || !selIds.has(id)) continue;
         const v = node.annotations?.[key];
         if (v != null) values.add(v);
@@ -3962,6 +4211,9 @@ async function _initCore(root = document) {
       } else if (dt === 'real' || dt === 'proportion' || dt === 'percentage') {
         const n = parseFloat(newValue);
         parsed = Number.isFinite(n) ? n : (newValue === '' ? null : newValue);
+      } else if (dt === 'list' && getEffectiveAnnotationType(def) === 'mutation') {
+        // A list of mutations is edited as delimited text (A82V, T12I).
+        parsed = newValue.trim() === '' ? null : (splitMutationString(newValue) ?? newValue);
       }
       node.annotations[key] = parsed;
 
@@ -3989,6 +4241,8 @@ async function _initCore(root = document) {
           if (v != null && v !== '' && v !== '?') seen.add(String(v));
         }
         def.values = [...seen].sort();
+      } else if (def && schema && getEffectiveAnnotationType(def) === 'mutation') {
+        refreshMutationValues(schema, graph.nodes);
       }
 
       if (schema) {
@@ -4214,6 +4468,185 @@ async function _initCore(root = document) {
       return String(val);
     }
 
+    // How often the hovered mutation, and its site, occur across the tree.
+    // Recomputed only when the hovered mutation or the tree changes.
+    let _mutCountMemo = null;
+    function _mutationCounts(key, value, mutation) {
+      // Count over the whole tree, not just the nodes currently laid out
+      // (a subtree view or hidden tips would otherwise undercount).
+      const nodes = graph?.nodes ?? [...renderer.nodeMap.values()];
+      if (_mutCountMemo && _mutCountMemo.key === key && _mutCountMemo.value === value &&
+          _mutCountMemo.nodes === nodes) return _mutCountMemo;
+      let same = 0, site = 0;
+      for (const n of nodes) {
+        const raw = n.annotations?.[key];
+        if (raw == null || raw === '' || raw === '?') continue;
+        for (const v of (Array.isArray(raw) ? raw : [raw])) {
+          if (v === value) same++;
+          const m = parseMutation(v);
+          if (m && m.pos === mutation.pos && m.gene.toUpperCase() === mutation.gene.toUpperCase()) site++;
+        }
+      }
+      _mutCountMemo = { key, value, nodes, same, site };
+      return _mutCountMemo;
+    }
+
+    /**
+     * Tooltip body for a mutation shape: the parts of the mutation, the branch
+     * it is on and how often it occurs.  The colour swatch is shown against the
+     * part the annotation's palette is applied to (see the colour settings'
+     * "Apply to" option), or in the header when it applies to the whole mutation.
+     */
+    function _mutationTooltipHTML(node, key, def, value, mutation, shapeColour) {
+      const mode = annotationScaleModes.get(key) ?? '';
+      // The shape's own colour when it is coloured by this annotation; otherwise
+      // the colour the annotation's palette gives this mutation.
+      const colour = shapeColour
+        ?? renderer._colourFromScale(value, renderer._buildColourScale(key));
+      const sw = on => (on && colour) ? `<span class="pt-tt-colour-swatch" style="background:${colour}"></span>` : '';
+      const row = (label, text, on = false) =>
+        `<div class="pt-tt-row"><span class="pt-tt-label">${label}</span><span class="pt-tt-value">${sw(on)}${_esc(String(text))}</span></div>`;
+      const from = mutation.from.toUpperCase(), to = mutation.to.toUpperCase();
+      const state = c => c === '*' ? '* (stop)' : c === '-' ? '- (gap)' : c;
+
+      let html = `<div class="pt-tt-name">${sw(!mode)}${_esc(String(value))}</div>`;
+      html += row('Annotation', def?.label ?? key);
+      if (mutation.gene) html += row('Gene', mutation.gene, mode === 'mutation-gene');
+      html += row('Site', mutation.pos, mode === 'mutation-site' || mode === 'mutation-site-continuous');
+      html += row('Change', `${state(from)} → ${state(to)}`,
+        mode === 'mutation-change' || mode === 'mutation-ancestral' || mode === 'mutation-descendant');
+
+      if (node.isTip) {
+        html += row('Branch', `tip ${node.name ?? node.id}`);
+      } else {
+        const nTips = renderer._getDescendantTipIds?.(node.id)?.length;
+        html += row('Branch', nTips != null ? `internal, ${nTips} tips below` : 'internal');
+      }
+      const { same, site } = _mutationCounts(key, value, mutation);
+      html += row('Occurrences', same, mode === 'mutation-count' || mode === 'mutation-count-continuous');
+      if (site > same) html += row('At this site', site);
+      return html;
+    }
+
+    // ── Legend tooltip ────────────────────────────────────────────────────
+    // What the pointer is over in a legend (see LegendRenderer.onHover), or null.
+    let _legendHover = null;
+
+    /** Decimal year → yyyy-mm-dd. */
+    function _decYearToISO(dec) {
+      const year = Math.floor(dec);
+      const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+      const d = new Date(Date.UTC(year, 0, 1));
+      d.setUTCDate(1 + Math.floor((dec - year) * (leap ? 366 : 365) + 1e-6));
+      return d.toISOString().slice(0, 10);
+    }
+
+    // Tips / internal nodes carrying the hovered legend category.  Recomputed
+    // only when the hovered category, its colour mode or the tree changes.
+    let _legendCountMemo = null;
+    function _legendCounts(key, value, isMutation, mode) {
+      const nodeMap = renderer.nodeMap;
+      const m = _legendCountMemo;
+      if (m && m.key === key && m.value === value && m.mode === mode && m.nodeMap === nodeMap) return m;
+      let tips = 0, internals = 0;
+      const mutations = new Set();   // distinct mutations in the category
+      const valueCounts = isMutation ? renderer._annotationSchema?.get(key)?.valueCounts : null;
+      for (const n of (nodeMap?.values() ?? [])) {
+        const raw = n.annotations?.[key];
+        if (raw == null || raw === '' || raw === '?') continue;
+        let found = false;
+        for (const v of (Array.isArray(raw) ? raw : [raw])) {
+          if ((isMutation ? mutationPartLabel(v, mode, valueCounts) : v) !== value) continue;
+          found = true;
+          if (isMutation) mutations.add(v);
+        }
+        if (found) { if (n.isTip) tips++; else internals++; }
+      }
+      _legendCountMemo = { key, value, mode, nodeMap, tips, internals, mutations: mutations.size };
+      return _legendCountMemo;
+    }
+
+    /**
+     * Tooltip body for a legend: the annotation, and the category (or the
+     * point on a continuous colour bar) under the pointer.
+     */
+    function _legendTooltipHTML(info) {
+      const { key, value, colour, bar } = info;
+      const def = (renderer._annotationSchema ?? graph?.annotationSchema)?.get(key);
+      if (!def) return '';
+      const type       = getEffectiveAnnotationType(def);
+      const isMutation = type === 'mutation';
+      const mode       = isMutation ? (annotationScaleModes.get(key) ?? '') : '';
+      const label      = def.label ?? key;
+      const sw  = colour ? `<span class="pt-tt-colour-swatch" style="background:${colour}"></span>` : '';
+      const row = (l, text, swatch = '') =>
+        `<div class="pt-tt-row"><span class="pt-tt-label">${l}</span><span class="pt-tt-value">${swatch}${_esc(String(text))}</span></div>`;
+      const typeText = (def.dataType === 'list' && !isMutation)
+        ? `list of ${def.elementType?.dataType ?? 'values'}` : (type ?? def.dataType ?? '');
+      const fmtNum = v => def.dataType === 'date' ? _decYearToISO(v) : _fmt(v, def);
+
+      let html;
+      if (value !== undefined) {
+        // Over a category row.
+        html = `<div class="pt-tt-name">${sw}${_esc(String(value))}</div>`;
+        html += row('Annotation', label);
+        html += row('Type', typeText);
+        const parsed = isMutation && !mode ? parseMutation(value) : null;
+        if (isMutation) {
+          const modeLabel = MUTATION_COLOUR_MODES.find(m => m.value === mode)?.label ?? 'Whole mutation';
+          html += row('Showing', modeLabel.replace(/ \(.*\)$/, '').toLowerCase());
+        }
+        if (parsed) {
+          const state = c => c === '*' ? '* (stop)' : c === '-' ? '- (gap)' : c;
+          if (parsed.gene) html += row('Gene', parsed.gene);
+          html += row('Site', parsed.pos);
+          html += row('Change', `${state(parsed.from.toUpperCase())} → ${state(parsed.to.toUpperCase())}`);
+        }
+        const c = _legendCounts(key, value, isMutation, mode);
+        if (isMutation) {
+          if (mode) html += row('Mutations', c.mutations);
+          html += row('Branches', c.tips + c.internals);
+          if (c.tips + c.internals > 0) html += row('Tip / internal', `${c.tips} / ${c.internals}`);
+        } else {
+          html += row('Tips', c.tips);
+          if (c.internals > 0) html += row('Internal nodes', c.internals);
+        }
+      } else {
+        // Over the title, empty space or a continuous colour bar.
+        html = `<div class="pt-tt-name">${_esc(String(label))}</div>`;
+        html += row('Type', typeText);
+        if (isMutation) {
+          const modeLabel = MUTATION_COLOUR_MODES.find(m => m.value === mode)?.label ?? 'Whole mutation';
+          html += row('Showing', modeLabel.replace(/ \(.*\)$/, '').toLowerCase());
+        }
+        if (isDiscreteAnnotationType(def)) {
+          if (Array.isArray(def.values)) html += row(isMutation ? 'Mutations' : 'Categories', def.values.length);
+        } else if (bar) {
+          html += row('Value', fmtNum(bar.max - Math.min(1, Math.max(0, bar.t)) * (bar.max - bar.min)), sw);
+          html += row('Range', `${fmtNum(bar.min)} – ${fmtNum(bar.max)}`);
+        } else if (def.min != null && def.max != null) {
+          html += row('Range', `${def.dataType === 'date' ? def.min : _fmt(def.min, def)} – ${def.dataType === 'date' ? def.max : _fmt(def.max, def)}`);
+        }
+      }
+      return html;
+    }
+
+    function _showLegendTooltip() {
+      if (!tooltipEl || !_legendHover) return;
+      const html = _legendTooltipHTML(_legendHover);
+      if (!html) { _hideTooltip(); return; }
+      tooltipEl.innerHTML = html;
+      _placeTooltip(_ttMouseX, _ttMouseY);
+    }
+
+    legendRenderer.onHover = (info, e) => {
+      const was = _legendHover;
+      _legendHover = info;
+      if (e) { _ttMouseX = e.clientX; _ttMouseY = e.clientY; }
+      if (info && e?.altKey) _showLegendTooltip();
+      else if (was || info) _hideTooltip();
+    };
+
     function _showTooltip(node, cx, cy) {
       if (!tooltipEl || !node) return;
       const isTip    = node.isTip;
@@ -4239,8 +4672,15 @@ async function _initCore(root = document) {
             ? renderer._branchShapeColourForValue(value)
             : renderer._branchShapeExtraColourForValue(setIndex - 1, value);
         }
-        const swatch = colour ? `<span class="pt-tt-colour-swatch" style="background:${colour}"></span>` : '';
-        html += `<div class="pt-tt-row"><span class="pt-tt-label">${def?.label ?? key}</span><span class="pt-tt-value">${swatch}${_fmt(value, def?.elementType)}</span></div>`;
+        const mutation = renderer._altHeld && getEffectiveAnnotationType(def) === 'mutation'
+          ? parseMutation(value) : null;
+        if (mutation) {
+          // Alt/Option over a mutation shape: full details of the mutation.
+          html = _mutationTooltipHTML(node, key, def, value, mutation, colour);
+        } else {
+          const swatch = colour ? `<span class="pt-tt-colour-swatch" style="background:${colour}"></span>` : '';
+          html += `<div class="pt-tt-row"><span class="pt-tt-label">${def?.label ?? key}</span><span class="pt-tt-value">${swatch}${_fmt(value, def?.elementType)}</span></div>`;
+        }
         tooltipEl.innerHTML = html;
       }
 
@@ -4298,7 +4738,11 @@ async function _initCore(root = document) {
         tooltipEl.innerHTML = html;
       }
 
-      // Position: 14px right/below cursor, flip left/up if near edge
+      _placeTooltip(cx, cy);
+    }
+
+    /** Position the tooltip 14px right/below the cursor, flipped left/up near an edge. */
+    function _placeTooltip(cx, cy) {
       const OFFSET = 14;
       const tw = tooltipEl.offsetWidth  || 200;
       const th = tooltipEl.offsetHeight || 80;
@@ -4332,6 +4776,8 @@ async function _initCore(root = document) {
       if (down && renderer._hoveredNodeId) {
         const node = renderer.nodeMap?.get(renderer._hoveredNodeId);
         if (node) _showTooltip(node, _ttMouseX, _ttMouseY);
+      } else if (down && _legendHover) {
+        _showLegendTooltip();
       } else {
         _hideTooltip();
       }
@@ -4556,8 +5002,7 @@ async function _initCore(root = document) {
       while (sel.options.length > staticCount) sel.remove(staticCount);
       for (const [name, def] of schema) {
         if (name === 'user_colour') continue; // static first option already in HTML
-        const isDiscreteList = def.dataType === 'list'
-          && (def.elementType?.dataType === 'categorical' || def.elementType?.dataType === 'ordinal');
+        const isDiscreteList = def.dataType === 'list' && isDiscreteAnnotationType(def);
         if (def.dataType === 'list' && !(allowList && isDiscreteList)) continue;
         if (def.groupMember) continue; // BEAST sub-annotation (median/HPD/range)
         if (filter === 'tips'  && !def.onTips)  continue;
@@ -4570,8 +5015,7 @@ async function _initCore(root = document) {
       if (filter === 'nodesAndTipAvg') {
         for (const [name, def] of schema) {
           if (name === 'user_colour') continue;
-          const isDiscreteList = def.dataType === 'list'
-            && (def.elementType?.dataType === 'categorical' || def.elementType?.dataType === 'ordinal');
+          const isDiscreteList = def.dataType === 'list' && isDiscreteAnnotationType(def);
           if (def.dataType === 'list' && !(allowList && isDiscreteList)) continue;
           if (def.groupMember) continue;
           if (def.onNodes) continue;
@@ -4595,9 +5039,8 @@ async function _initCore(root = document) {
       for (const [name, def] of schema) {
         if (name === 'user_colour') continue;
         if (def.groupMember) continue;
-        const isDiscreteList = def.dataType === 'list'
-          && (def.elementType?.dataType === 'categorical' || def.elementType?.dataType === 'ordinal');
-        if (def.dataType !== 'integer' && !isDiscreteList) continue;
+        const isDiscreteList = def.dataType === 'list' && isDiscreteAnnotationType(def);
+        if (def.dataType !== 'integer' && def.dataType !== 'mutation' && !isDiscreteList) continue;
         if (filter === 'tips' && !def.onTips) continue;
         if (filter === 'nodes' && !def.onNodes) continue;
         const lo = Number.isFinite(def.observedMin) ? def.observedMin : (Number.isFinite(def.min) ? def.min : null);
@@ -4714,7 +5157,8 @@ async function _initCore(root = document) {
       const prev = branchLabelShowEl.value;
       while (branchLabelShowEl.options.length > 1) branchLabelShowEl.remove(1);
       for (const [name, def] of schema) {
-        if (def.dataType === 'list') continue;
+        // Lists are not offered as labels, except lists of mutations.
+        if (def.dataType === 'list' && getEffectiveAnnotationType(def) !== 'mutation') continue;
         if (def.groupMember) continue;
         const opt = document.createElement('option');
         opt.value = name; opt.textContent = def.label ?? name;
@@ -4735,8 +5179,7 @@ async function _initCore(root = document) {
     for (let i = 0; i < EXTRA_SHAPE_COUNT; i++) {
       _updateConfigureBtn(tipLabelShapeExtraConfigureRows[i], tipLabelShapeExtraColourBys[i].value);
     }
-    _updateConfigureBtn(branchShapeConfigureRow, branchShapeColourByEl?.value ?? '');
-    branchShapeExtraConfigureRows.forEach((row, i) => _updateConfigureBtn(row, branchShapeExtraColourBys[i]?.value ?? ''));
+    _syncMutationShapeUI(schema);
     _updateConfigureBtn(cladeHighlightConfigureRow, cladeHighlightColourByEl?.value ?? '');
     _updateConfigureBtn(collapsedCladeConfigureRow, collapsedCladeColourByEl?.value ?? '');
     if (nodeLabelColourBy)   _updateConfigureBtn(nodeLabelConfigureRow,   nodeLabelColourBy.value);
@@ -5072,8 +5515,7 @@ async function _initCore(root = document) {
         sel.appendChild(uc);
         for (const [name, def] of schema) {
           if (name === 'user_colour') continue;
-          const isDiscreteList = def.dataType === 'list'
-            && (def.elementType?.dataType === 'categorical' || def.elementType?.dataType === 'ordinal');
+          const isDiscreteList = def.dataType === 'list' && isDiscreteAnnotationType(def);
           if (def.dataType === 'list' && !(allowList && isDiscreteList)) continue;
           if (def.groupMember) continue; // BEAST sub-annotation (median/HPD/range)
           if (filter === 'tips'  && !def.onTips)  continue;
@@ -5086,8 +5528,7 @@ async function _initCore(root = document) {
         if (filter === 'nodesAndTipAvg') {
           for (const [name, def] of schema) {
             if (name === 'user_colour') continue;
-            const isDiscreteList = def.dataType === 'list'
-              && (def.elementType?.dataType === 'categorical' || def.elementType?.dataType === 'ordinal');
+            const isDiscreteList = def.dataType === 'list' && isDiscreteAnnotationType(def);
             if (def.dataType === 'list' && !(allowList && isDiscreteList)) continue;
             if (def.groupMember) continue;
             if (def.onNodes) continue;
@@ -5117,9 +5558,8 @@ async function _initCore(root = document) {
         for (const [name, def] of schema) {
           if (name === 'user_colour') continue;
           if (def.groupMember) continue;
-          const isDiscreteList = def.dataType === 'list'
-            && (def.elementType?.dataType === 'categorical' || def.elementType?.dataType === 'ordinal');
-          if (def.dataType !== 'integer' && !isDiscreteList) continue;
+          const isDiscreteList = def.dataType === 'list' && isDiscreteAnnotationType(def);
+          if (def.dataType !== 'integer' && def.dataType !== 'mutation' && !isDiscreteList) continue;
           if (filter === 'tips' && !def.onTips) continue;
           if (filter === 'nodes' && !def.onNodes) continue;
           const lo = Number.isFinite(def.observedMin) ? def.observedMin : (Number.isFinite(def.min) ? def.min : null);
@@ -5251,7 +5691,7 @@ async function _initCore(root = document) {
       while (branchLabelShowEl.options.length > 1) branchLabelShowEl.remove(1);
       for (const [name, def] of schema) {
         if (name === 'user_colour') continue;
-        if (def.dataType === 'list') continue;
+        if (def.dataType === 'list' && getEffectiveAnnotationType(def) !== 'mutation') continue;
         if (def.groupMember) continue;
         const opt = document.createElement('option');
         opt.value = name; opt.textContent = def.label ?? name;
@@ -5263,7 +5703,7 @@ async function _initCore(root = document) {
       while (legendAnnotEl.options.length > 1) legendAnnotEl.remove(1);
       for (const [name, def] of schema) {
         if (name === 'user_colour') continue;
-        if (def.dataType !== 'list') {
+        if (def.dataType !== 'list' || isDiscreteAnnotationType(def)) {
           const opt = document.createElement('option');
           opt.value = name; opt.textContent = def.label ?? name;
           legendAnnotEl.appendChild(opt);
@@ -5276,7 +5716,7 @@ async function _initCore(root = document) {
       while (legend2AnnotEl.options.length > 1) legend2AnnotEl.remove(1);
       for (const [name, def] of schema) {
         if (name === 'user_colour') continue;
-        if (def.dataType !== 'list') {
+        if (def.dataType !== 'list' || isDiscreteAnnotationType(def)) {
           const opt = document.createElement('option');
           opt.value = name; opt.textContent = def.label ?? name;
           legend2AnnotEl.appendChild(opt);
@@ -5289,7 +5729,7 @@ async function _initCore(root = document) {
       while (legend3AnnotEl.options.length > 1) legend3AnnotEl.remove(1);
       for (const [name, def] of schema) {
         if (name === 'user_colour') continue;
-        if (def.dataType !== 'list') {
+        if (def.dataType !== 'list' || isDiscreteAnnotationType(def)) {
           const opt = document.createElement('option');
           opt.value = name; opt.textContent = def.label ?? name;
           legend3AnnotEl.appendChild(opt);
@@ -5302,7 +5742,7 @@ async function _initCore(root = document) {
       while (legend4AnnotEl.options.length > 1) legend4AnnotEl.remove(1);
       for (const [name, def] of schema) {
         if (name === 'user_colour') continue;
-        if (def.dataType !== 'list') {
+        if (def.dataType !== 'list' || isDiscreteAnnotationType(def)) {
           const opt = document.createElement('option');
           opt.value = name; opt.textContent = def.label ?? name;
           legend4AnnotEl.appendChild(opt);
@@ -5348,6 +5788,7 @@ async function _initCore(root = document) {
           if (branchShapeExtraCountBys[i]) branchShapeExtraCountBys[i].value = _hasCountOpt(branchShapeExtraCountBys[i], v) ? v : '';
         });
       }
+      _syncMutationShapeUI(schema);
       legendAnnotEl.value        = _hasOpt(legendAnnotEl,        _eff.legendAnnotation)      ? _eff.legendAnnotation      : '';
       legend2AnnotEl.value       = _hasOpt(legend2AnnotEl,       _eff.legendAnnotation2)     ? _eff.legendAnnotation2     : '';
       legend3AnnotEl.value       = _hasOpt(legend3AnnotEl,       _eff.legendAnnotation3)     ? _eff.legendAnnotation3     : '';
@@ -5806,6 +6247,18 @@ async function _initCore(root = document) {
     // Recompute axis subtree params/range so tree+axis x-scaling stays in sync.
     _syncAxisSubtreeParams(renderer.maxX, renderer._viewSubtreeRootId, renderer.nodes || []);
     if (axisShowEl.value !== 'off') _applyAxisRange();
+
+    // Rerooting reverses mutations on the branches it turns round (A82V → V82A)
+    // and may promote a single-valued mutation annotation to a list, so the
+    // value lists behind colour scales, legends and selectors have changed.
+    const schema = graph.annotationSchema;
+    if (schema && [...schema.values()].some(d => getEffectiveAnnotationType(d) === 'mutation')) {
+      _refreshAnnotationUIs(schema, { autoSelectDate: false });
+      renderer.setAnnotationSchema(schema);
+      applyLegend();
+      dataTableRenderer?.invalidate();
+      renderer._dirty = true;
+    }
   }
 
   /** Apply a midpoint root and refresh the layout. */
@@ -8174,7 +8627,7 @@ async function _initCore(root = document) {
     // Update palette preview
     const schema = renderer?._annotationSchema;
     const def    = schema?.get(_annotConfigKey);
-    const isCat  = isDiscreteAnnotationType(def);
+    const isCat  = _annotUsesCategoricalPalette(_annotConfigKey, def);
     _renderAnnotConfigPreview(annotConfigPaletteSelect.value, isCat, !!annotationPaletteReverses.get(_annotConfigKey));
   });
 
@@ -8187,13 +8640,32 @@ async function _initCore(root = document) {
     rttChart?.notifyStyleChange?.();
     const schema = renderer?._annotationSchema;
     const def    = schema?.get(_annotConfigKey);
-    const isCat  = isDiscreteAnnotationType(def);
+    const isCat  = _annotUsesCategoricalPalette(_annotConfigKey, def);
     _renderAnnotConfigPreview(annotConfigPaletteSelect?.value ?? '', isCat, !!annotConfigPaletteReverse.checked);
   });
 
   annotConfigScaleSelect?.addEventListener('change', () => {
     if (!_annotConfigKey || _annotConfigKey === 'user_colour') return;
     _handleScaleModeChange(_annotConfigKey, annotConfigScaleSelect.value);
+  });
+
+  // Mutation annotations: choose the part of the mutation the palette applies to.
+  annotConfigMutationSelect?.addEventListener('change', () => {
+    const key = _annotConfigKey;
+    if (!key || key === 'user_colour') return;
+    const def = renderer?._annotationSchema?.get(key);
+    const wasCat = _annotUsesCategoricalPalette(key, def);
+    _handleScaleModeChange(key, annotConfigMutationSelect.value);
+    // Moving between discrete and continuous colouring changes the kind of
+    // palette, so the stored palette no longer applies: fall back to the default.
+    if (_annotUsesCategoricalPalette(key, def) !== wasCat) {
+      annotationPalettes.delete(key);
+      annotationPaletteReverses.delete(key);
+      renderer?.setAnnotationPalette(key, null);
+      legendRenderer?.draw();
+      saveSettings();
+    }
+    _populateAnnotConfigPalette(key, def);
   });
 
   $('annot-config-close')?.addEventListener('click', () => annotConfigOverlay?.classList.remove('open'));
@@ -8294,7 +8766,14 @@ async function _initCore(root = document) {
     if (markTheme) _markCustomTheme();
   };
 
-  optionsController.on('branch-shape', () => _applyBranchShapeSettings({ markTheme: true }));
+  optionsController.on('branch-shape', () => {
+    _onBranchShapeModeChange(0);
+    _applyBranchShapeSettings({ markTheme: true });
+  });
+  optionsController.on('branch-shape-mutation', () => {
+    _onBranchShapeModeChange(0, { fromMutationSelect: true });
+    _applyBranchShapeSettings();
+  });
   optionsController.on('branch-shape-height-slider', ({ type }) => {
     if (type !== 'input') return;
     $('branch-shape-height-value').textContent = branchShapeHeightSlider.value;
@@ -8342,7 +8821,14 @@ async function _initCore(root = document) {
     const countById = `branch-shape-${n}-count-by`;
     const configureId = `branch-shape-${n}-configure-btn`;
 
-    optionsController.on(shapeId, () => _applyBranchShapeSettings({ markTheme: true }));
+    optionsController.on(shapeId, () => {
+      _onBranchShapeModeChange(i + 1);
+      _applyBranchShapeSettings({ markTheme: true });
+    });
+    optionsController.on(`branch-shape-${n}-mutation`, () => {
+      _onBranchShapeModeChange(i + 1, { fromMutationSelect: true });
+      _applyBranchShapeSettings();
+    });
     optionsController.on(colorId, ({ type }) => {
       if (type !== 'input') return;
       _applyBranchShapeSettings({ markTheme: true });

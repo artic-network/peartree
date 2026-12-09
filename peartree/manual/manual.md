@@ -178,13 +178,28 @@ For each annotation you can:
 | Action | Description |
 |---|---|
 | **Rename** | Give an annotation a more readable display label |
-| **Change type** | Switch between *categorical* and *real* (continuous numeric) |
+| **Change type** | Switch between *categorical* and *real* (continuous numeric), or between *mutation* and *categorical* |
 | **Palette** | Open colour settings for the annotation (palette choice and numeric scale mode) |
 | **Branch annotation** | Mark an annotation as belonging to branches rather than nodes — affects how values move when rerooting (see [Appendix B](#appendix-b-bootstrap-values-branch-annotations-and-rerooting)) |
 
 {% tip %}
 If your tree uses a non-standard name for bootstrap values (e.g. `UFBoot` from IQ-TREE), open the Annotation Manager and tick **Branch annotation** for that key so PearTree handles it correctly when rerooting.
 {% endtip %}
+
+### Mutation Annotations
+
+An annotation is recognised as a **mutation** annotation when every value is a mutation written as the ancestral state, the site and the descendant state — for example `A82V`. A gene or protein name may come first, separated by a colon: `GP:A82V`. States are a single letter, `*` (stop codon) or `-` (deletion).
+
+A node can carry one mutation or a list of them. In a tree file a list is written in braces, `[&mutations={GP:A82V,NP:R111K}]`. In an imported CSV or TSV column, separate the mutations with commas, semicolons, vertical bars or spaces (`A82V;T12I`).
+
+Mutation annotations behave like categorical annotations, with these differences:
+
+- Values are ordered by gene (mutations with no gene first), then by site as a number, then ancestral state, then descendant state — so `A9T` comes before `A82V`. Legends list them in this order.
+- They are marked as **branch annotations** automatically, because a mutation belongs to the branch above the node it is stored on.
+- They can be shown as [Branch Labels](#branch-labels), and as [Branch Shapes](#branch-shapes) with one shape per mutation.
+- When the tree is rerooted, mutations on branches that change direction are reversed (see [Appendix B](#appendix-b-bootstrap-values-branch-annotations-and-rerooting)).
+
+If a categorical annotation happens to look like mutations but is not, change its type to *Categorical* in the Annotation Manager.
 
 ### Parse Tip Names
 
@@ -573,7 +588,7 @@ Branch labels display annotation values at the **midpoint of each branch** rathe
 
 | Control | Effect |
 |---|---|
-| Show | *Off* — hide all branch labels; or select an annotation key to display |
+| Show | *Off* — hide all branch labels; or select an annotation key to display. Lists of mutations are shown separated by commas |
 | Filter | Apply a saved named filter so only matching branches get labels |
 | d.p. | Decimal places for numeric annotations — *Auto* picks a sensible precision |
 | Position | *Above* or *Below* the branch midpoint |
@@ -663,7 +678,7 @@ Branch Shapes add rectangles or ellipses along branches. Use them to show per-br
 
 | Control | Effect |
 |---|---|
-| Shape | *Off* / *Rectangle* / *Ellipse* |
+| Shape | *Off* / *Rectangle* / *Ellipse*, plus *Mutations (Rectangle)* / *Mutations (Ellipse)* when the tree has mutation annotations |
 | Filter | Apply a saved named filter so only matching branches get shapes |
 | Height | Shape height as a percentage of branch length |
 | Width | Shape width as a multiple of its height |
@@ -678,8 +693,21 @@ Branch Shapes add rectangles or ellipses along branches. Use them to show per-br
 
 Set **Colour by** to an annotation such as `country`, or use **No.** with an integer field to draw multiple shapes per branch. For example, a lineage-specific annotation can colour the branch markers, while an event count can be mapped to **No.** to repeat the shape several times on the same branch.
 
+#### Mutation shapes
+
+When the tree has one or more [mutation annotations](#mutation-annotations), the **Shape** list gains two more options: *Mutations (Rectangle)* and *Mutations (Ellipse)*. Choosing either draws one shape for each mutation on a branch, and changes the controls below:
+
+| Control | Effect |
+|---|---|
+| Mutations | The mutation annotation to draw. Appears at the top of the controls, and replaces **No.** |
+| Colour by | Moves up to sit under **Mutations**, and offers only *Theme* (the fixed **Colour**), *User Colour*, or the chosen mutation annotation. Choosing a mutation annotation sets this to that annotation, so each distinct mutation gets its own colour |
+
+The remaining controls work as before. Hover over a shape to see which mutation it represents. Hold **Alt** (**Option** on macOS) while hovering for a fuller pop-up: the gene, site, state change, the branch the mutation is on, and the total number of times the mutation occurs in the tree (and how many mutations there are at that site). The colour swatch appears beside whichever part the palette is applied to.
+
+**Focusing on mutations.** Click a mutation shape to focus on its category — the whole mutation, or its gene, state, state change, site or number of occurrences, according to the **Apply to** colour setting. Shapes in that category keep their palette colour, and every other shape of that annotation switches to the User Colour (the colour painted on its node, or the shape's **Colour** where none has been painted). Hold Cmd (Ctrl) and click to add another category, or to remove one already in focus. Clicking a category in the annotation's legend does the same. Click anywhere on the tree away from a mutation shape to clear the focus.
+
 {% tip %}
-Shape rows 2–4 can be enabled to show several branch annotations at once.
+Shape rows 2–4 can be enabled to show several branch annotations at once. Each row can be a mutation shape for another mutation annotation, or an ordinary shape for any other annotation.
 {% endtip %}
 
 ### Node Bars
@@ -772,6 +800,24 @@ For a catagorical data type then a number of discrete colour palettes are availa
 
 {% include 'dialog-colour-settings.html', annotation: "country", datatype: "categorical", palette: "Pastel", maxwidth: "320px", legend: "Colour settings for a categorical annotation (country), using the Pastel palette." %}
 
+For a [mutation annotation](#mutation-annotations) the dialog has an extra **Apply to** setting, which chooses the part of each mutation that the palette is applied to. Mutations that share that part share a colour, and the legend lists the distinct parts instead of every mutation:
+
+| Apply to | Description |
+|---|---|
+| **Whole mutation** | Each distinct mutation (e.g. `GP:A82V`) has its own colour. This is the default |
+| **Gene** | One colour per gene or protein prefix; mutations with no prefix are grouped as *(no gene)* |
+| **Ancestral state** | One colour per ancestral state (the letter before the site) |
+| **Descendant state** | One colour per descendant state (the letter after the site) |
+| **State change** | One colour per observed combination of ancestral and descendant state (e.g. `A→V`), wherever in the genome it occurs |
+| **Site (discrete)** | One colour per site, taken from a categorical palette in site order |
+| **Site (continuous)** | Sites are placed on a continuous gradient by position, from the lowest site to the highest |
+| **Occurrences (discrete)** | One colour per number of times the mutation occurs in the tree (the number of branches it is on), taken from a categorical palette in order — so mutations that arise once, twice, three times… are told apart. The legend lists the counts as `1×`, `2×`, … |
+| **Occurrences (continuous)** | The number of occurrences is placed on a continuous gradient, from the rarest mutation to the most frequent |
+
+Occurrences are counted over the whole tree, including hidden tips and anything outside the current subtree view, and are recounted when the tree is rerooted or the annotation is edited.
+
+Choosing *Site (continuous)* or *Occurrences (continuous)* switches the **Palette** list to the continuous gradients; the other options use the categorical palettes. Switching between the two resets the palette to the default for that kind.
+
 #### Managing Palettes
 
 Click **Manage Palettes** {%- include 'btn.html', id: "btn-manage-palettes" %} in the toolbar (also accessible using the **Palette Manager** button in the annotation Colour Settings dialog) to open the Palette Manager.
@@ -832,9 +878,13 @@ When a categorical legend is displayed, clicking on a category in the legend wil
 
 {% include 'figure.html', src: "images/legend_liberia_selected.png", alt: "EBOV tree with country legend", maxwidth: "80%", bg: "#EAE8E1" %}
 
+Hold **Alt** (**Option** on macOS) while hovering over a legend for a pop-up about it. Over a category it shows the annotation, its type, and how many tips (and internal nodes) have that value; over a category of a [mutation annotation](#mutation-annotations) it shows the gene, site and state change, or — when the legend lists genes, states or sites — how many mutations and branches fall in that category. Over the colour bar of a continuous legend it shows the value and colour at the pointer and the range of the scale. Elsewhere in the legend it gives a summary of the annotation.
+
 If the **Invert** {%- include 'btn.html', id: "btn-invert-selection" %} button is pressed then everything except tips from Liberia will now be selected. Pressing the **Hide** {%- include 'btn.html', id: "btn-hide" %} button will then hide these tips leaving a tree that only subtends the Liberian tips:
 
 {% include 'figure.html', src: "images/liberia_only.png", alt: "EBOV tree with country legend", maxwidth: "80%", bg: "#EAE8E1" %}
+
+For a [mutation annotation](#mutation-annotations) the legend lists whatever the colour settings' **Apply to** option is set to — whole mutations, genes, ancestral or descendant states, state changes, sites, or numbers of occurrences. Clicking a category selects every branch that has a mutation in that category: the internal node below each such branch is highlighted, and tips on matching terminal branches are selected. Hold Cmd (Ctrl) while clicking to add or remove a category from the current selection. The highlighted internal nodes are cleared as soon as the selection is changed in any other way.
 
 {% endtip %}
 
@@ -1448,6 +1498,11 @@ When you reroot on a new branch, PearTree updates all branch annotation values a
 - Each node on the path *receives* the value that was on the branch above it (toward the old root), because after rerooting that is the branch entering that node from its new parent.
 - The node adjacent to the old root, whose branch is split to create the two new root branches, loses its value — there is no meaningful bootstrap for a newly created root edge.
 - All nodes *not* on the path are unaffected.
+
+**Mutation annotations** follow the same path, with two differences:
+
+- A mutation on a branch whose direction is reversed is itself reversed: `A82V` becomes `V82A`.
+- Mutations on the old root branch are kept. The two branches either side of the old root become a single branch, which then carries the mutations from both (those from the side that changed direction are reversed). Because of this, rerooting back to the original position cannot restore which side of the original root each of those mutations was on.
 
 Multiple sequential reroots are handled correctly. BEAST trees carry posterior as a **node** annotation (not a branch annotation), and rerooting is disabled for them in any case.
 

@@ -20,10 +20,10 @@
 import { getSequentialPalette,
          getCategoricalPalette,
          DEFAULT_CATEGORICAL_PALETTE, DEFAULT_SEQUENTIAL_PALETTE,
-         MISSING_DATA_COLOUR } from '@artic-network/pearcore/palettes.js';
+         MISSING_DATA_COLOUR, buildMutationColourScale } from '@artic-network/pearcore/palettes.js';
 import { dateToDecimalYear, isNumericType } from './phylograph.js';
 import { formatNumericAnnotationValue, formatDateLabelISO } from '@artic-network/pearcore/utils.js';
-import { isDiscreteAnnotationType, isContinuousAnnotationType } from '@artic-network/pearcore/annotation-utils.js';
+import { isDiscreteAnnotationType, isContinuousAnnotationType, getEffectiveAnnotationType } from '@artic-network/pearcore/annotation-utils.js';
 import { buildFont, TYPEFACES } from '@artic-network/pearcore/typefaces.js';
 
 export class LegendRenderer {
@@ -89,6 +89,18 @@ export class LegendRenderer {
     this.onCategoryClick3 = null;
     /** Callback for legend-4 categorical click: (value) => void */
     this.onCategoryClick4 = null;
+    /**
+     * Callback for pointer movement over a legend: (info, event) => void.
+     * `info` is null when the pointer leaves, otherwise
+     *   { key, legendN, value?, colour?, bar? }
+     * where `value`/`colour` are set over a categorical row, and
+     * `bar` = { t, min, max, isDate } over a continuous colour bar
+     * (t = 0 at the top/max end, 1 at the bottom/min end).
+     */
+    this.onHover = null;
+
+    // Per-canvas extents of each drawn legend: [{key, legendN, y0, y1, bar?}]
+    this._areas = [[], [], [], []];
 
     // Wire click + hover listeners on all four canvases.
     // sideN=0 means main canvas (legend1 + stacked), sideN=2/3/4 means that legend's own canvas.
@@ -131,8 +143,12 @@ export class LegendRenderer {
         : !!this.onCategoryClick
         ) : false;
         lc.style.cursor = (hit && hasCb) ? 'pointer' : 'default';
+        if (this.onHover) this.onHover(this._hoverInfo(lc, sideN, cssY, hit), e);
       });
-      lc.addEventListener('mouseleave', () => { lc.style.cursor = 'default'; });
+      lc.addEventListener('mouseleave', (e) => {
+        lc.style.cursor = 'default';
+        if (this.onHover) this.onHover(null, e);
+      });
     }
 
     this._paddingLeft   = 0;
@@ -476,6 +492,43 @@ export class LegendRenderer {
     return text.slice(0, lo) + ellipsis;
   }
 
+  /**
+   * What is under the pointer at CSS y on a legend canvas (see `onHover`).
+   * @private
+   */
+  _hoverInfo(lc, sideN, cssY, hit) {
+    const area = this._areas[sideN === 0 ? 0 : sideN - 1]?.find(a => cssY >= a.y0 && cssY < a.y1);
+    if (!area) return null;
+    const info = { key: area.key, legendN: area.legendN };
+    if (hit) {
+      info.value  = hit.value;
+      info.colour = hit.colour;
+    } else if (area.bar && cssY >= area.bar.y0 && cssY <= area.bar.y1) {
+      const b = area.bar;
+      info.bar = { t: (cssY - b.y0) / ((b.y1 - b.y0) || 1), min: b.min, max: b.max, isDate: b.isDate };
+      // Read the colour straight off the drawn gradient.
+      try {
+        const dpr = this._dpr;
+        const px  = lc.getContext('2d').getImageData(
+          Math.round((b.x + b.w / 2) * dpr), Math.min(lc.height - 1, Math.round(cssY * dpr)), 1, 1).data;
+        if (px[3] > 0) info.colour = `rgb(${px[0]},${px[1]},${px[2]})`;
+      } catch { /* colour is optional */ }
+    }
+    return info;
+  }
+
+  /** Colour scale for a mutation annotation (null for any other type). */
+  _mutationScale(key, def) {
+    if (getEffectiveAnnotationType(def) !== 'mutation') return null;
+    return buildMutationColourScale(
+      def.values || [],
+      this._scaleModeOverrides?.get(key) ?? '',
+      this._paletteOverrides?.get(key),
+      !!this._paletteReverseOverrides?.get(key),
+      def.valueCounts,
+    );
+  }
+
   _isDiscreteListDef(def) {
     return def?.dataType === 'list'
       && (def.elementType?.dataType === 'categorical' || def.elementType?.dataType === 'ordinal')
@@ -505,7 +558,7 @@ export class LegendRenderer {
     let contentW = measure(def.label ?? key, true);
     if (isDiscreteAnnotationType(def)) {
       const SWATCH = Math.max(8, lfs);
-      for (const v of (def.values || [])) {
+      for (const v of (this._mutationScale(key, def)?.entries.map(e => e.label) ?? def.values ?? [])) {
         contentW = Math.max(contentW, SWATCH + 6 + measure(String(v)));
       }
     } else {
@@ -604,6 +657,7 @@ export class LegendRenderer {
     ];
 
     const canvasHitRegions = [[], [], [], []];
+    this._areas = [[], [], [], []];
     for (let c = 0; c <= 3; c++) {
       const lc = canvasForCol[c];
       if (!lc || lc.style.display === 'none') continue;
@@ -619,7 +673,9 @@ export class LegendRenderer {
         const spec = specs[i];
         const h    = heights[i];
         if (h <= 0) continue;
+        this._lastBar = null;
         const regions = this._drawContent(ctx, W, h, spec.key, offsetY, spec.selVals, spec.legendN);
+        this._areas[c].push({ key: spec.key, legendN: spec.legendN, y0: offsetY, y1: offsetY + h, bar: this._lastBar });
         const flagged = spec.flag ? regions.map(r => ({ ...r, [spec.flag]: true })) : regions;
         for (const r of flagged) canvasHitRegions[c].push(r);
         offsetY += h;
@@ -674,10 +730,15 @@ export class LegendRenderer {
       const values      = def.values || [];
       const basePalette = getCategoricalPalette(paletteName);
       const palette     = isReversed ? [...basePalette].reverse() : basePalette;
-      const colourMap   = new Map(values.map((v, i) => [v, palette[i % palette.length]]));
+      // A mutation annotation may be coloured by one part of the mutation
+      // (gene, state or site); the rows are then the distinct parts.
+      const mutScale    = this._mutationScale(key, def);
+      const colourMap   = mutScale
+        ? new Map(mutScale.entries.map(e => [e.label, e.colour]))
+        : new Map(values.map((v, i) => [v, palette[i % palette.length]]));
       const SWATCH   = Math.max(8, lfs);
       const ROW_H    = Math.max(SWATCH + 4, lfs + 4);
-      const vals     = def.values || [];
+      const vals     = mutScale ? mutScale.entries.map(e => e.label) : (def.values || []);
       const n        = vals.length;
       const avail    = maxY - y;
       // If all rows fit at natural height use ROW_H; otherwise compress to fit them all,
@@ -710,7 +771,7 @@ export class LegendRenderer {
         ctx.textAlign = 'left';
         const _labelAvail = W - L - R - effectiveSwatch - 6;
         ctx.fillText(this._truncateText(ctx, String(val), _labelAvail), L + effectiveSwatch + 6, y + effectiveSwatch / 2);
-        hitRegions.push({ value: val, y0: y, y1: y + effectiveRowH });
+        hitRegions.push({ value: val, y0: y, y1: y + effectiveRowH, colour: colourMap.get(val) ?? MISSING_DATA_COLOUR });
         y += effectiveRowH;
       });
       if (clipped) {
@@ -741,6 +802,7 @@ export class LegendRenderer {
       const minDec = dateToDecimalYear(def.min);
       const maxDec = dateToDecimalYear(def.max);
       const range  = maxDec - minDec || 1;
+      this._lastBar = { x: L, w: BAR_W, y0: BAR_Y, y1: BAR_Y + BAR_H, min: maxDec - range, max: maxDec, isDate: true };
       ctx.font = this._font(lfs); ctx.fillStyle = ltc; ctx.textAlign = 'left';
       for (let i = 0; i < tc; i++) {
         const t = i / (tc - 1);
@@ -780,6 +842,7 @@ export class LegendRenderer {
         effMax = Math.max(effMax, 1);
       }
       const range = effMax - effMin;
+      this._lastBar = { x: L, w: BAR_W, y0: BAR_Y, y1: BAR_Y + BAR_H, min: effMin, max: effMax, isDate: false };
       const LABEL_X = L + BAR_W + 6;
       const LABEL_W = W - LABEL_X - R;
       const tc  = Math.max(2, Math.min(6, Math.floor(BAR_H / (lfs + 6))));
