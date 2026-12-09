@@ -479,6 +479,30 @@ async function _initCore(root = document) {
   const nodeBarsUnavailEl   = $('node-bars-unavail');
   const collapsedOpacitySlider = $('collapsed-opacity-slider');
   const collapsedCladeShapeEl        = $('collapsed-clade-shape');
+  const collapsedCladeCollapseByEl   = $('collapsed-clade-collapse-by');
+  /**
+   * Fill the Collapse by selector with the discrete tip annotations in `schema`.
+   * Keeps the current choice when `keep` is set and it is still available.
+   * Returns true if an active choice had to be dropped.
+   */
+  function _populateCollapseBy(schema, keep = true) {
+    const sel = collapsedCladeCollapseByEl;
+    if (!sel) return false;
+    const prev = keep ? sel.value : '';
+    while (sel.options.length > 1) sel.remove(1);   // keep the static "Off" option
+    for (const [name, def] of schema ?? []) {
+      if (name === 'user_colour' || def.groupMember || !def.onTips) continue;
+      if (def.dataType !== 'categorical' && def.dataType !== 'ordinal') continue;
+      const opt = document.createElement('option');
+      opt.value = name; opt.textContent = def.label ?? name;
+      sel.appendChild(opt);
+    }
+    sel.disabled = false;
+    sel.value = [...sel.options].some(o => o.value === prev) ? prev : '';
+    return !!prev && sel.value !== prev;
+  }
+  // Set in bindControls(): re-derives the clades collapsed by the Collapse by option.
+  let _applyCollapseBy = () => {};
   const collapsedCladeSizeByEl       = $('collapsed-clade-size-by');
   const collapsedCladePositionEl     = $('collapsed-clade-position');
   const collapsedCladeMaxSizeSlider  = $('collapsed-clade-max-size-slider');
@@ -491,6 +515,14 @@ async function _initCore(root = document) {
       const row = $(id);
       if (row) row.style.display = show ? '' : 'none';
     }
+    // Span only applies to clade triangles; the other shapes take a single tip row.
+    const spanRow = $('collapsed-height-n-row');
+    if (spanRow) spanRow.style.display = show ? 'none' : '';
+  }
+  /** Span as a fraction 0–1; always 0 (a single tip row) unless the shape is the clade triangle. */
+  function _collapsedSpanFraction() {
+    if ((collapsedCladeShapeEl?.value || 'triangle') !== 'triangle') return 0;
+    return (parseInt($('collapsed-height-n-slider')?.value) || 0) / 100;
   }
   const collapsedStrokeWidthSlider = $('collapsed-stroke-width-slider');
   const collapsedStrokeOpacitySlider = $('collapsed-stroke-opacity-slider');
@@ -1231,7 +1263,7 @@ async function _initCore(root = document) {
       collapsedCladeBgColor:  collapsedCladeBgEl?.value,
       collapsedCladeStrokeWidth: collapsedStrokeWidthSlider.value,
       collapsedCladeStrokeOpacity: collapsedStrokeOpacitySlider.value,
-      collapsedCladeHeightN:  collapsedHeightNSlider.value,
+      collapsedCladeSpanPct:  collapsedHeightNSlider.value,
       collapsedCladeFontSize: collapsedCladeFontSizeSlider.value,
       rootStemPct:        rootStemPctSlider.value,
       introAnimation:     introAnimationSetting,
@@ -1767,9 +1799,9 @@ async function _initCore(root = document) {
       collapsedStrokeOpacitySlider.value = s.collapsedCladeStrokeOpacity;
       $('collapsed-stroke-opacity-value').textContent = s.collapsedCladeStrokeOpacity;
     }
-    if (s.collapsedCladeHeightN != null) {
-      collapsedHeightNSlider.value = s.collapsedCladeHeightN;
-      $('collapsed-height-n-value').textContent = s.collapsedCladeHeightN;
+    if (s.collapsedCladeSpanPct != null) {
+      collapsedHeightNSlider.value = s.collapsedCladeSpanPct;
+      $('collapsed-height-n-value').textContent = collapsedHeightNSlider.value + '%';
     }
     if (s.collapsedCladeFontSize != null) {
       collapsedCladeFontSizeSlider.value = s.collapsedCladeFontSize;
@@ -2063,7 +2095,7 @@ async function _initCore(root = document) {
   function _layoutOptions() {
     return {
       clampNegativeBranches: false,
-      collapsedCladeHeightN: parseInt(collapsedHeightNSlider.value),
+      collapsedCladeSpan: _collapsedSpanFraction(),
     };
   }
 
@@ -2275,7 +2307,7 @@ async function _initCore(root = document) {
       collapsedCladeBgColor:  collapsedCladeBgEl?.value || null,
       collapsedCladeStrokeWidth: parseFloat(collapsedStrokeWidthSlider.value),
       collapsedCladeStrokeOpacity: parseFloat(collapsedStrokeOpacitySlider.value),
-      collapsedCladeHeightN:  parseInt(collapsedHeightNSlider.value),
+      collapsedCladeSpan:     _collapsedSpanFraction(),
       collapsedCladeFontSize: parseInt(collapsedCladeFontSizeSlider.value),
       collapsedCladeTypefaceKey:   collapsedCladeTypefaceEl?.value   || null,
       collapsedCladeTypefaceStyle: collapsedCladeTypefaceStyleEl?.value || null,
@@ -4575,6 +4607,8 @@ async function _initCore(root = document) {
     repopulate(labelColourBy,        { filter: 'tips'  });
     if (cladeHighlightColourByEl)  repopulate(cladeHighlightColourByEl,  { filter: 'nodesAndTipAvg' });
     if (collapsedCladeColourByEl)  repopulate(collapsedCladeColourByEl,  { filter: 'nodesAndTipAvg' });
+    // If the Collapse by annotation has gone, expand the clades it collapsed.
+    if (_populateCollapseBy(schema)) _applyCollapseBy();
     if (nodeLabelColourBy)   repopulate(nodeLabelColourBy,   { filter: 'nodesAndTipAvg' });
     if (branchLabelColourBy) repopulate(branchLabelColourBy, { filter: 'nodesAndTipAvg' });
     filterControl?.setSchema(schema);
@@ -4964,17 +4998,6 @@ async function _initCore(root = document) {
         if (_ptHighlights.length > 0) {
           renderer.setCladeHighlightsData(_ptHighlights);
         }
-        // Ensure the slider max accommodates the largest restored collapsed clade.
-        if (graph.collapsedCladeIds.size > 0 && collapsedHeightNSlider) {
-          let _maxTips = 1;
-          for (const [, info] of graph.collapsedCladeIds) _maxTips = Math.max(_maxTips, info.tipCount || 1);
-          if (parseInt(collapsedHeightNSlider.max) < _maxTips) {
-            collapsedHeightNSlider.max = _maxTips;
-            collapsedHeightNSlider.value = Math.min(parseInt(collapsedHeightNSlider.value) || 1, _maxTips);
-            const _el = $('collapsed-height-n-value');
-            if (_el) _el.textContent = collapsedHeightNSlider.value;
-          }
-        }
       }
 
       // Apply effective settings for this tree load.
@@ -5166,6 +5189,7 @@ async function _initCore(root = document) {
         collapsedCladeColourByEl.disabled = false;
         collapsedCladeColourByEl.value = '';
       }
+      _populateCollapseBy(schema, /*keep*/ false);
 
       // Tip-label-show: option[0]='off', option[1]='names', then dynamic annotations.
       while (tipLabelShow.options.length > 2) tipLabelShow.remove(2);
@@ -6434,32 +6458,6 @@ async function _initCore(root = document) {
       return count;
     }
 
-    /**
-     * Update the collapsed-clade height slider's max and value to reflect the
-     * current set of collapsed clades.  Max = largest real tip count among all
-     * collapsed clades.  If the slider was already at its old max it is moved
-     * to the new max; otherwise the value is clamped to the new max.
-     * Call this BEFORE computeLayoutFromGraph so _layoutOptions() sees the
-     * updated value.
-     */
-    function _updateCollapsedHeightSlider() {
-      if (!graph || !graph.collapsedCladeIds.size) return;
-      let maxTips = 0;
-      for (const [, info] of graph.collapsedCladeIds) {
-        maxTips = Math.max(maxTips, info.tipCount || 1);
-      }
-      maxTips = Math.max(1, maxTips);
-
-      const oldMax   = parseInt(collapsedHeightNSlider.max)   || 20;
-      const oldValue = parseInt(collapsedHeightNSlider.value) || 1;
-      const wasAtMax = oldValue >= oldMax;
-
-      collapsedHeightNSlider.max = maxTips;
-      const newValue = wasAtMax ? maxTips : Math.min(oldValue, maxTips);
-      collapsedHeightNSlider.value = newValue;
-      $('collapsed-height-n-value').textContent = newValue;
-    }
-
     function applyCollapse() {
       if (!canCollapse()) return;
       const nodeId   = renderer._mrcaNodeId ?? _selectedNodeId();
@@ -6469,9 +6467,6 @@ async function _initCore(root = document) {
       const tipCount = _countRealDescendantTips(nodeId);
       graph.collapsedCladeIds.set(nodeId, { colour, tipCount });
 
-      // Update the slider range/value now that there's a new collapsed clade,
-      // before computing the layout so _layoutOptions() reads the updated value.
-      _updateCollapsedHeightSlider();
       renderer.setSettings(_buildRendererSettings());
 
       const oldRoot    = renderer.nodes?.find(n => !n.parentId) ?? null;
@@ -6520,8 +6515,6 @@ async function _initCore(root = document) {
         for (const id of toExpand) graph.collapsedCladeIds.delete(id);
       }
 
-      // Update the slider range now that a clade has been removed.
-      _updateCollapsedHeightSlider();
       renderer.setSettings(_buildRendererSettings());
 
       const oldRoot    = renderer.nodes?.find(n => !n.parentId) ?? null;
@@ -6575,6 +6568,76 @@ async function _initCore(root = document) {
         renderer._setTarget(newOffsetY, newScaleY, /*immediate*/ false);
       }
     }
+
+    /**
+     * Collapse by: collapse every maximal clade whose tips all share one value of
+     * the chosen annotation.  These clades are flagged `auto` in
+     * graph.collapsedCladeIds so they can be replaced when the choice changes and
+     * removed when it is turned off; clades collapsed by the user are untouched.
+     */
+    _applyCollapseBy = () => {
+      if (!graph || !renderer) return;
+      const key = collapsedCladeCollapseByEl?.value || '';
+
+      for (const [id, info] of [...graph.collapsedCladeIds]) {
+        if (info?.auto) graph.collapsedCladeIds.delete(id);
+      }
+
+      if (key) {
+        // Lay out the whole tree with only the user's collapsed clades, then work
+        // up from the tips: a node is uniform if all the tips below it share a value.
+        const full   = computeLayoutFromGraph(graph, null, _layoutOptions());
+        const MIXED  = Symbol('mixed');
+        const tipVal = (a) => { const v = a?.[key]; return (v == null || v === '' || typeof v === 'object') ? MIXED : v; };
+        const merge  = (a, b) => (a === undefined ? b : (a === b ? a : MIXED));
+        const value  = new Map();   // node id → shared value | MIXED
+        const nTips  = new Map();   // node id → number of tips below
+        // Layout nodes are in pre-order, so walking backwards visits children first.
+        for (let i = full.nodes.length - 1; i >= 0; i--) {
+          const n = full.nodes[i];
+          let v, c = 0;
+          if (n.isCollapsed) {
+            c = n.collapsedRealTips || 1;
+            for (const t of n.collapsedTipNames ?? []) v = merge(v, tipVal(t.annotations));
+          } else if (n.isTip) {
+            c = 1;
+            v = tipVal(n.annotations);
+          } else {
+            for (const cid of n.children) { c += nTips.get(cid) ?? 0; v = merge(v, value.get(cid) ?? MIXED); }
+          }
+          value.set(n.id, v === undefined ? MIXED : v);
+          nTips.set(n.id, c);
+        }
+        for (const n of full.nodes) {
+          if (n.isTip || !n.parentId) continue;                 // internal, non-root nodes only
+          if (value.get(n.id) === MIXED) continue;
+          const parent = full.nodeMap.get(n.parentId);
+          // Only the outermost uniform clade (the root itself is never collapsed).
+          if (parent?.parentId && value.get(parent.id) !== MIXED) continue;
+          graph.collapsedCladeIds.set(n.id, { colour: null, tipCount: Math.max(1, nTips.get(n.id) ?? 1), auto: true });
+        }
+      }
+
+      renderer.setSettings(_buildRendererSettings());
+
+      const wasInFitLabels    = renderer._fitLabelsMode;
+      const prevMinScaleY     = renderer.minScaleY;
+      const prevTargetScaleY  = renderer._targetScaleY;
+      const prevTargetOffsetY = renderer._targetOffsetY;
+
+      renderer._selectedTipIds.clear();
+      renderer._mrcaNodeId = null;
+
+      const layout = computeLayoutFromGraph(graph, renderer._viewSubtreeRootId, _layoutOptions());
+      renderer.setDataAnimated(layout.nodes, layout.nodeMap, layout.maxX, layout.maxY);
+      if (collapsedCladeColourByEl?.value && collapsedCladeColourByEl.value !== 'user_colour') {
+        _recolourAllCollapsed();
+      }
+      if (renderer._onNodeSelectChange) renderer._onNodeSelectChange(false);
+      _restoreViewAfterLayoutChange(wasInFitLabels, prevMinScaleY, prevTargetScaleY, prevTargetOffsetY);
+    };
+
+    optionsController.on('collapsed-clade-collapse-by', () => _applyCollapseBy());
 
     // Double-click on collapsed triangle calls this callback.
     renderer._onCollapseExpand = (nodeId) => applyExpand(nodeId);
@@ -8944,9 +9007,22 @@ async function _initCore(root = document) {
   optionsController.on('node-bars-median', applyNodeBars);
   optionsController.on('node-bars-range', applyNodeBars);
 
+  function _relayoutCollapsedSpan() {
+    if (!(renderer && graph)) return;
+    renderer.setSettings(_buildRendererSettings());
+    // Only the collapsed clades change height.  Install the new layout in one
+    // step (no animation) so dragging the slider rescales the tree smoothly; the
+    // renderer keeps the same zoom relative to fully zoomed out.
+    const wasInFitLabels = renderer._fitLabelsMode;
+    const layout = computeLayoutFromGraph(graph, renderer._viewSubtreeRootId, _layoutOptions());
+    renderer.setDataAnimated(layout.nodes, layout.nodeMap, layout.maxX, layout.maxY, { immediate: true });
+    if (wasInFitLabels) renderer.fitLabels();
+  }
   optionsController.on('collapsed-clade-shape', () => {
     _syncCollapsedShapeRows();
-    if (renderer) { renderer.setSettings(_buildRendererSettings()); renderer._dirty = true; }
+    // Span applies only to clade triangles, so the row heights can change with the shape.
+    if (renderer && graph && renderer._collapsedCladeSpan !== _collapsedSpanFraction()) _relayoutCollapsedSpan();
+    else if (renderer) { renderer.setSettings(_buildRendererSettings()); renderer._dirty = true; }
     saveSettings();
   });
   optionsController.on('collapsed-clade-position', () => {
@@ -8996,12 +9072,8 @@ async function _initCore(root = document) {
   });
   optionsController.on('collapsed-height-n-slider', ({ type }) => {
     if (type !== 'input') return;
-    $('collapsed-height-n-value').textContent = collapsedHeightNSlider.value;
-    if (renderer && graph) {
-      renderer.setSettings(_buildRendererSettings());
-      const layout = computeLayoutFromGraph(graph, renderer._viewSubtreeRootId, _layoutOptions());
-      renderer.setDataAnimated(layout.nodes, layout.nodeMap, layout.maxX, layout.maxY, { fitViewport: true });
-    }
+    $('collapsed-height-n-value').textContent = collapsedHeightNSlider.value + '%';
+    _relayoutCollapsedSpan();
     saveSettings();
   });
   optionsController.on('collapsed-clade-font-size-slider', ({ type }) => {

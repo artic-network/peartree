@@ -439,9 +439,9 @@ The subtree becomes a filled triangle labelled with the clade name and enclosed 
 
 {% include 'figure.html', src: "images/clade_collapsed.png", alt: "Clade after collapsing", maxwidth: "80%", bg: "#EAE8E1", legend: "The selected clade is represented by a triangle shape." %}
 
-The **Span** control in the **COLLAPSED CLADES** section of the control panel can adjust the vertical size of the triangle shapes. If set to the maximum then the triangles become the size of the number of tips that they contain and the individual labels will be shown if sufficiently zoomed in.
+The **Span** control in the **COLLAPSED CLADES** section of the control panel sets how much vertical space each clade triangle takes, as a percentage: at 0% every collapsed clade takes the space of a single tip, and at 100% each takes the space of the number of tips it contains, with values in between scaling each clade in proportion. At 100% the individual tip labels of a clade triangle are shown if sufficiently zoomed in.
 
-The **Shape** control in the same section draws collapsed clades as a **Circle**, **Square** or **Triangle** (equilateral, with its apex to the left) instead of the default **Clade triangle**. **Position** places them at the horizontal position of the clade's *Latest tip* (the most divergent, the default), its *Earliest tip* (the least divergent) or the *Midpoint* between the two. They are joined to the clade's root by a branch line, and sized by the number of tips in the clade: **Max size** sets the width in pixels for the collapsed clade with the most tips, and **Size by** chooses whether the *Area* or the *Radius* of the shape is proportional to the tip count. These shapes always carry a single label (the clade name or tip count), and its size does not change with zoom. **Span** still sets how many tip rows the clade occupies.
+The **Shape** control in the same section draws collapsed clades as a **Circle**, **Square** or **Triangle** (equilateral, with its apex to the left) instead of the default **Clade triangle**. **Position** places them at the horizontal position of the clade's *Latest tip* (the most divergent, the default), its *Earliest tip* (the least divergent) or the *Midpoint* between the two. They are joined to the clade's root by a branch line, and sized by the number of tips in the clade: **Max size** sets the width in pixels for the collapsed clade with the most tips, and **Size by** chooses whether the *Area* or the *Radius* of the shape is proportional to the tip count. These shapes always carry a single label (the clade name or tip count), and its size does not change with zoom. They take the vertical space of a single tip, and the **Span** control is hidden.
 
 The **Halo** and **Halo col.** controls set the width and colour of the halo drawn around each collapsed clade shape, which separates it from branches passing behind; set the width to 0 for no halo. Like the tip and node shape halos, both are part of the theme.
 
@@ -452,6 +452,8 @@ The **Halo** and **Halo col.** controls set the width and colour of the halo dra
 Clicking a collapsed clade selects all the tips hidden inside it, and so selects the clade's node as their common ancestor.
 
 To expand the clade: click the triangle to select it and click **Expand** {%- include 'btn.html', id: "btn-expand-clade" %}. Selecting a clade and then clicking **Expand** {%- include 'btn.html', id: "btn-expand-clade" %} will expand all collapsed subclades and with no selection, all collapse clades visible on the screen.
+
+**Collapse by** in the same section collapses clades automatically: choose a discrete annotation and every clade whose tips all have the same value for it is collapsed (the largest such clade in each case; tips with no value are never included). Clades you collapsed yourself stay collapsed, and remain when **Collapse by** is set back to *Off* or to another annotation. An automatically collapsed clade can be expanded like any other.
 
 See the [**Collapsed Clades**](#collapsed-clades) section of the **Visual Options palette** for more controls of the collapsed clades.
 

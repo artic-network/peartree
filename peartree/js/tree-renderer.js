@@ -620,7 +620,7 @@ export class TreeRenderer {
     this._collapsedCladeMaxSize  = s.collapsedCladeMaxSize  != null ? +s.collapsedCladeMaxSize  : (this._collapsedCladeMaxSize  ?? 30);
     this._collapsedCladeBgColor  = s.collapsedCladeBgColor ?? (this._collapsedCladeBgColor ?? null);  // null = follow tip halo colour
     this._collapsedCladeHaloSize = s.collapsedCladeHaloSize != null ? +s.collapsedCladeHaloSize : (this._collapsedCladeHaloSize ?? null);  // null = follow tip halo
-    this._collapsedCladeHeightN  = s.collapsedCladeHeightN  != null ? +s.collapsedCladeHeightN  : (this._collapsedCladeHeightN  ?? 3);
+    this._collapsedCladeSpan     = s.collapsedCladeSpan     != null ? +s.collapsedCladeSpan     : (this._collapsedCladeSpan     ?? 0.1);  // fraction 0–1
     this._collapsedCladeFontSize = s.collapsedCladeFontSize != null ? +s.collapsedCladeFontSize : (this._collapsedCladeFontSize ?? 11);
     this._collapsedCladeTypefaceKey   = s.collapsedCladeTypefaceKey   ?? null;  // null = follow main typeface
     this._collapsedCladeTypefaceStyle = s.collapsedCladeTypefaceStyle ?? null;
@@ -725,13 +725,13 @@ export class TreeRenderer {
    * Pass fitViewport:true to also lerp scaleY/offsetY to fit the new layout
    * in the same animation pass, keeping everything in sync.
    */
-  setDataAnimated(nodes, nodeMap, maxX, maxY, { fitViewport = false } = {}) {
-    if (this._disableAnimations || this._shouldDisableIntroReorderBySize(maxY)) {
+  setDataAnimated(nodes, nodeMap, maxX, maxY, { fitViewport = false, immediate = false } = {}) {
+    if (!immediate && (this._disableAnimations || this._shouldDisableIntroReorderBySize(maxY))) {
       return this.setData(nodes, nodeMap, maxX, maxY);
     }
     // For very large trees the per-frame node iteration is too expensive.
     // Fall back to an instant update (no reorder animation) above ~30k tips.
-    if (nodes.length > 60000) return this.setData(nodes, nodeMap, maxX, maxY);
+    if (!immediate && nodes.length > 60000) return this.setData(nodes, nodeMap, maxX, maxY);
 
     // Snapshot old y values and collapsedTipCount values by node id.
     const fromY = new Map();
@@ -755,13 +755,38 @@ export class TreeRenderer {
     this.nodeMap = nodeMap;
     this.maxX    = maxX;
     this.maxY    = maxY;
+    this._reorderToY = toY;   // padding is solved against the rows nodes are heading for
     this._buildGlobalHeightMap(nodes, maxX);
     this._labelCacheKey = null;  // new node set — remeasure label widths
     this._measureLabels();
-    this._updateScaleX(false);
+    // The new row order can change the top/bottom padding (e.g. a large collapsed
+    // clade shape moving to the first row), so re-seat the view at the same zoom
+    // relative to fit-to-window instead of leaving a stale vertical offset.
+    const _prevZoomRatio = this.minScaleY > 0 && Number.isFinite(this._targetScaleY)
+      ? this._targetScaleY / this.minScaleY : 1;
+    this._updateScaleX(!immediate ? false : true);
     this._updateMinScaleY();
+    if (!fitViewport && Number.isFinite(this._targetOffsetY)) {
+      const s = Math.max(this.minScaleY, this.minScaleY * _prevZoomRatio);
+      this._setTarget(this._targetOffsetY, s, immediate);
+    }
     // Rebuild numeric colour scales for the new visible node set.
     this._rebuildNumericColourScales();
+
+    // immediate: install the new layout in a single step with no row or zoom
+    // animation (used while a slider is being dragged, where a lerp per input
+    // event makes the tree appear to rescale twice).
+    if (immediate) {
+      this._reorderAlpha          = 1;
+      this._reorderFromY          = null;
+      this._reorderToY            = null;
+      this._reorderFromCollapsedN = null;
+      this._reorderToCollapsedN   = null;
+      this._reorderFromScaleY     = null;
+      if (this._onLayoutChange) this._onLayoutChange(this.maxX, this._viewSubtreeRootId);
+      this._dirty = true;
+      return;
+    }
 
     // Notify observers while nodes still carry their final target y values so
     // consumers (e.g. data table) see the correct post-sort order.
@@ -1952,7 +1977,7 @@ export class TreeRenderer {
     const { nodes, nodeMap, maxX, maxY } = computeLayoutFromGraph(
       this.graph, subtreeRootId, {
         clampNegativeBranches: this.clampNegativeBranches,
-        collapsedCladeHeightN: this._collapsedCladeHeightN,
+        collapsedCladeSpan: this._collapsedCladeSpan,
       });
     this.nodes = nodes; this.nodeMap = nodeMap; this.maxX = maxX; this.maxY = maxY;
     this._measureLabels();
@@ -2756,39 +2781,66 @@ export class TreeRenderer {
       out.top = Math.max(out.top, c);
       out.bottom = Math.max(out.bottom, c);
 
+      // How far circle / square / triangle shapes reach past the rightmost tip
+      // (0 for clade triangles).  The aligned label column is shifted by this much.
+      const ccOver  = this._collapsedShapeOverhangPx(view.targetScaleX);
+      const aligned = this.tipLabelAlign && this.tipLabelAlign !== 'off';
+      out.right = Math.max(out.right, ccOver);
+      if (aligned && tipLabelsShown && this._tipLabelWidths?.size > 0) {
+        out.right = Math.max(out.right, Math.ceil(this.labelRightPad ?? 0) + ccOver);
+      }
+
       if (!this._tipLabelsOff && this.tipLabelAnnotation === null) {
+        // Clade labels (Name / "N tips") are drawn whenever the shape is tall
+        // enough, even when ordinary tip labels are hidden, so reserve the room
+        // each one needs from where it is actually drawn.
         const ctx = this.ctx;
         ctx.save();
         ctx.font = this._font(this._collapsedCladeFontSize, this._collapsedCladeTypefaceKey, this._collapsedCladeTypefaceStyle);
-        let maxCollapsedW = 0;
-        for (const n of this.nodes || []) {
-          if (!n?.isCollapsed) continue;
+        const overhead = this._labelOverhead ?? (outlineR + tipLabelSpacing);
+        let maxEnd = 0;
+        for (const n of this._collapsedNodes()) {
+          if (this._collapsedShowsTipLabels(n)) continue;   // per-tip labels: covered by tip-label padding
           const t = n.annotations?.Name?.trim() || `${n.collapsedRealTips} tips`;
-          if (t.length > 0) {
-            const w = ctx.measureText(t).width;
-            if (w > maxCollapsedW) maxCollapsedW = w;
-          }
+          if (!t) continue;
+          const w = ctx.measureText(t).width;
+          const start = aligned
+            ? ccOver + overhead
+            : (this._collapsedShapeWX(n) - this.maxX) * view.targetScaleX + this._collapsedShapeHalf(n) + (overhead - outlineR);
+          if (start + w > maxEnd) maxEnd = start + w;
         }
         ctx.restore();
-
-        // labelRightPad is built from regular tip-label widths/font; collapsed labels
-        // can exceed it when collapsed font size is larger.
-        const extraRight = Math.max(0, Math.ceil(maxCollapsedW - (this._maxLabelWidth ?? 0)));
-        // Also ensure right overflow if label anchor is based on collapsedMaxX at tips.
-        const baseTextStart = treeRightSX + outlineR + tipLabelSpacing;
-        const projectedEnd = baseTextStart + maxCollapsedW;
-        const baselineEnd = treeRightSX + (this.labelRightPad ?? 0);
-        out.right = Math.max(out.right, extraRight, Math.ceil(Math.max(0, projectedEnd - baselineEnd)));
+        out.right = Math.max(out.right, Math.ceil(maxEnd));
       }
 
-      // Circle / square shapes are centred on the most divergent tip, so they (and
-      // the label that follows them) extend past it by up to half the max size.
+      // Circle / square / triangle shapes: reserve only what each shape actually
+      // needs beyond the tree rectangle, given where it sits.
       if ((this._collapsedCladeShape ?? 'triangle') !== 'triangle') {
-        const maxHalf = Math.ceil((this._collapsedCladeMaxSize ?? 30) / 2 + (this._collapsedCladeStrokeWidth ?? 1) / 2 + (this._collapsedCladeHaloSize ?? this.tipHaloSize ?? 0));
-        const maxHalfH = Math.ceil(this._collapsedShapeHalfHeight(maxHalf));
-        out.right  += maxHalf;
-        out.top    = Math.max(out.top, maxHalfH);
-        out.bottom = Math.max(out.bottom, maxHalfH);
+        // Top / bottom: a shape only needs padding when it is close enough to the
+        // first / last row to stick out.  Solved self-consistently at the
+        // fit-to-window scale, since the padding itself changes that scale.
+        const edge = (this._collapsedCladeStrokeWidth ?? 1) / 2 + (this._collapsedCladeHaloSize ?? this.tipHaloSize ?? 0);
+        const H    = this.canvas.clientHeight;
+        const span = this._tipRowSpan();
+        const maxY = this.maxY || 1;
+        const cc   = this._collapsedNodes();
+        const top0 = out.top, bot0 = out.bottom;
+        let top = top0, bot = bot0;
+        for (let iter = 0; iter < 8; iter++) {
+          const s = Math.max(0, H - top - bot) / span;
+          let t = top0, b = bot0;
+          for (const n of cc) {
+            const hh = this._collapsedShapeHalfHeight(this._collapsedShapeHalf(n)) + edge;
+            // Use the row the node is heading for while a reorder is animating.
+            const y  = this._reorderToY?.get(n.id) ?? n.y;
+            if (!Number.isFinite(y)) continue;
+            t = Math.max(t, Math.ceil(hh - (y - 1) * s));
+            b = Math.max(b, Math.ceil(hh - (maxY - y) * s));
+          }
+          if (t <= top && b <= bot) break;
+          top = Math.max(top, t); bot = Math.max(bot, b);
+        }
+        out.top = top; out.bottom = bot;
       }
     }
 
@@ -3035,8 +3087,16 @@ export class TreeRenderer {
     const zoomRatio = this.minScaleY > 0 ? this._targetScaleY / this.minScaleY : 1;
     this._updateScaleX();
     this._updateMinScaleY();
-    const newScaleY = Math.max(this.minScaleY, this.minScaleY * zoomRatio);
+    let newScaleY = Math.max(this.minScaleY, this.minScaleY * zoomRatio);
     this._setTarget(this._targetOffsetY, newScaleY, /*immediate*/ true);
+    // The padding was solved at the previous zoom; solve once more at the scale
+    // just landed on so the view settles in this step rather than a later one.
+    this._updateScaleX();
+    this._updateMinScaleY();
+    newScaleY = Math.max(this.minScaleY, this.minScaleY * zoomRatio);
+    if (Math.abs(newScaleY - this._targetScaleY) > 1e-6) {
+      this._setTarget(this._targetOffsetY, newScaleY, /*immediate*/ true);
+    }
   }
 
   // _clampOffsetY is replaced by _clampedOffsetY (pure) + _setTarget.
@@ -4121,7 +4181,7 @@ export class TreeRenderer {
 
     // Right-hand boundary based on global options
     // labelRightPad already covers from maxX tip to the right edge of labels
-    const tipMaxSX    = this._wx(this.maxX);
+    const tipMaxSX    = this._wx(this.maxX) + this._collapsedShapeOverhangPx();
     const tipR        = Math.max(this.tipRadius ?? 3.5, 0);
     const shapeW      = this._totalLabelShapeWidth?.() ?? 0;
 
@@ -4285,7 +4345,7 @@ export class TreeRenderer {
     const outlineR  = Math.max(tipOuterR, 5);
     const overhead  = this._labelOverhead ?? (outlineR + (this.tipLabelSpacing ?? 0));
     const aligned   = this.tipLabelAlign && this.tipLabelAlign !== 'off';
-    const alignX    = aligned ? toX(this.maxX) : null;
+    const alignX    = aligned ? toX(this.maxX) + this._collapsedShapeOverhangPx(toX(1) - toX(0)) : null;
     let left = -Infinity, right = -Infinity;
     for (const n of tipNodes) {
       const tipX = alignX ?? (toX(this._collapsedShapeWX(n)) + this._collapsedShapeHalf(n));
@@ -4706,6 +4766,32 @@ export class TreeRenderer {
     return Math.max(2, f * (this._collapsedCladeMaxSize ?? 30) / 2);
   }
 
+  /** The collapsed-clade nodes of the current layout (cached per layout). */
+  _collapsedNodes() {
+    if (this._ccNodesFor !== this.nodes) {
+      this._ccNodes    = (this.nodes || []).filter(n => n.isCollapsed);
+      this._ccNodesFor = this.nodes;
+    }
+    return this._ccNodes;
+  }
+
+  /**
+   * How far (px) circle / square / triangle collapsed shapes reach to the right
+   * of the rightmost tip, at `pxPerX` pixels per world unit.  The aligned
+   * tip-label column is shifted right by this much so shapes never overlap it.
+   * 0 for clade triangles.
+   */
+  _collapsedShapeOverhangPx(pxPerX = this.scaleX) {
+    if ((this._collapsedCladeShape ?? 'triangle') === 'triangle') return 0;
+    const edge = (this._collapsedCladeStrokeWidth ?? 1) / 2 + (this._collapsedCladeHaloSize ?? this.tipHaloSize ?? 0);
+    let over = 0;
+    for (const n of this._collapsedNodes()) {
+      const o = (this._collapsedShapeWX(n) - this.maxX) * pxPerX + this._collapsedShapeHalf(n) + edge;
+      if (o > over) over = o;
+    }
+    return Math.ceil(over);
+  }
+
   /**
    * World-x at which a collapsed clade's shape sits: for a clade triangle (and
    * for ordinary tips) the node's right-hand extent; for circle / square /
@@ -4798,10 +4884,13 @@ export class TreeRenderer {
     const tipHalo  = this._collapsedCladeHaloSize ?? this.tipHaloSize;
     const shape    = this._collapsedCladeShape ?? 'triangle';
 
+    // Two passes so that every shape sits on top of every branch: pass 0 draws the
+    // branch-style lines running to circle / square / triangle shapes, pass 1 the shapes.
+    for (let pass = shape === 'triangle' ? 1 : 0; pass < 2; pass++)
     for (const node of this.nodes) {
       if (!node.isCollapsed) continue;
 
-      // Use the layout height stored on the node (= collapsedCladeHeightN option
+      // Use the layout height stored on the node (from the collapsedCladeSpan option
       // passed to computeLayoutFromGraph) so the triangle exactly spans the rows.
       const halfN = node.collapsedTipCount / 2;
       const half  = this._collapsedShapeHalf(node);   // 0 for triangles
@@ -4841,7 +4930,8 @@ export class TreeRenderer {
 
       // Circle / square: a branch-style line from the clade's root node to the
       // shape, which is centred at the x of the clade's most divergent tip.
-      if (half > 0 && baseSX - half > apexSX) {
+      if (pass === 0) {
+        if (!(half > 0 && baseSX - half > apexSX)) continue;
         ctx.save();
         ctx.strokeStyle = this.branchColor;
         ctx.lineWidth   = this.branchWidth;
@@ -4851,6 +4941,7 @@ export class TreeRenderer {
         ctx.lineTo(baseSX - half, apexSY);
         ctx.stroke();
         ctx.restore();
+        continue;
       }
 
       // Halo: bg-coloured stroke clipped to the exterior of the shape so
@@ -4876,6 +4967,12 @@ export class TreeRenderer {
       ctx.beginPath();
       tracePath();
 
+      // Circle / square / triangle: back the translucent fill with the canvas
+      // background so branches underneath do not show through the shape.
+      if (half > 0 && opacity < 1) {
+        ctx.fillStyle = this.bgColor;
+        ctx.fill();
+      }
       ctx.globalAlpha = opacity;
       ctx.fillStyle   = colour;
       ctx.fill();
@@ -4933,7 +5030,7 @@ export class TreeRenderer {
     // Always use the aligned column when the layout option is set, even when
     // tip labels are hidden due to density, so shapes stay in the same column.
     const alignLabelX = (_align && _align !== 'off')
-      ? this._wx(this.maxX) + outlineR
+      ? this._wx(this.maxX) + outlineR + this._collapsedShapeOverhangPx()
       : null;
 
     // Tip-label shapes: thin coloured swatches drawn to the left of label text.
@@ -5716,7 +5813,7 @@ export class TreeRenderer {
       // not at each node's own x — mirror that here.
       const _align      = this.tipLabelAlign;
       const isAligned   = _align && _align !== 'off';
-      const alignLabelX = isAligned ? this._wx(this.maxX) + outlineR + this.tipLabelSpacing : null;
+      const alignLabelX = isAligned ? this._wx(this.maxX) + outlineR + this._collapsedShapeOverhangPx() + this.tipLabelSpacing : null;
       for (const node of this.nodes) {
         if (!node.isTip || !node.name) continue;
         if (node.y < yWorldMin || node.y > yWorldMax) continue;
@@ -5752,7 +5849,7 @@ export class TreeRenderer {
     const outlineR   = Math.max(r + this.tipHaloSize, 5);
     const _align     = this.tipLabelAlign;
     const isAligned  = _align && _align !== 'off';
-    const alignLabelX = isAligned ? this._wx(this.maxX) + outlineR : null;
+    const alignLabelX = isAligned ? this._wx(this.maxX) + outlineR + this._collapsedShapeOverhangPx() : null;
 
     const _shSz      = _shape !== 'off' ? this._shapeSize(this._tipLabelShapeSize, _shape) : 0;
     const _shML      = _shape !== 'off' ? this._tipLabelShapeMarginLeft  : 0;
@@ -6192,7 +6289,7 @@ export class TreeRenderer {
           // Respect right-aligned label column (same logic as _findNodeAtScreen and _draw)
           const _align      = this.tipLabelAlign;
           const isAligned   = _align && _align !== 'off';
-          const alignLabelX = isAligned ? this._wx(this.maxX) + outlineR + this.tipLabelSpacing : null;
+          const alignLabelX = isAligned ? this._wx(this.maxX) + outlineR + this._collapsedShapeOverhangPx() + this.tipLabelSpacing : null;
           for (const node of this.nodes) {
             if (!node.isTip) continue;
             const sx = this._wx(node.x);

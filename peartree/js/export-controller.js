@@ -599,6 +599,7 @@ export function createExportController({
       const _ptInjected = []; // { node, keys[] } to clean up after
       if (storeState) {
         for (const [nodeId, info] of graph.collapsedCladeIds) {
+          if (info?.auto) continue;   // collapsed by the Collapse by option, not by the user
           const idx = graph.origIdToIdx.get(nodeId);
           if (idx === undefined) continue;
           const node = graph.nodes[idx];

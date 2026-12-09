@@ -627,7 +627,7 @@ export function buildGraphicSVG(ctx, fullTree = false, transparent = false) {
         case 'atLabels': return renderer._cladeLabelEdges(tipNodes, toSX).left;
         case 'atLabelsRight': return renderer._cladeLabelEdges(tipNodes, toSX).right;
         default:
-          return toSX(renderer.maxX) + chOutR + chLblSp + chShpW + chPad;
+          return toSX(renderer.maxX) + renderer._collapsedShapeOverhangPx(toSX(1) - toSX(0)) + chOutR + chLblSp + chShpW + chPad;
       }
     };
 
@@ -1069,7 +1069,7 @@ export function buildGraphicSVG(ctx, fullTree = false, transparent = false) {
   const outlineR     = Math.max(tr + renderer.tipHaloSize, 5);
   const _align       = renderer.tipLabelAlign;
   const alignLabelX  = (_align && _align !== 'off')
-    ? toSX(renderer.maxX) + outlineR
+    ? toSX(renderer.maxX) + outlineR + renderer._collapsedShapeOverhangPx(toSX(1) - toSX(0))
     : null;
 
   // Shape 1 — size computed the same way as _shapeSize() in treerenderer.js.
@@ -1336,6 +1336,7 @@ export function buildGraphicSVG(ctx, fullTree = false, transparent = false) {
 
   // ── Collapsed clade triangles and labels ──────────────────────────────
   const collapsedCladeParts = [];
+  const collapsedCladeLineParts = [];   // branch lines to shapes, emitted beneath every shape
   if (renderer.nodes) {
     const ccOpacity  = renderer._collapsedCladeOpacity ?? 0.25;
     const ccLblSp    = renderer.tipLabelSpacing ?? 3;
@@ -1366,7 +1367,7 @@ export function buildGraphicSVG(ctx, fullTree = false, transparent = false) {
       if (ccHalf > 0) {
         // Branch-style line from the clade's root node to the shape.
         if (baseSX - ccHalf > apexSX) {
-          collapsedCladeParts.push(`<line x1="${f(apexSX)}" y1="${f(apexSY)}" x2="${f(baseSX - ccHalf)}" y2="${f(apexSY)}" stroke="${esc(bc)}" stroke-width="${bw}"/>`);
+          collapsedCladeLineParts.push(`<line x1="${f(apexSX)}" y1="${f(apexSY)}" x2="${f(baseSX - ccHalf)}" y2="${f(apexSY)}" stroke="${esc(bc)}" stroke-width="${bw}"/>`);
         }
         const ccShapeEl = (paint) => {
           if (renderer._collapsedCladeShape === 'circle') {
@@ -1379,7 +1380,11 @@ export function buildGraphicSVG(ctx, fullTree = false, transparent = false) {
           }
           return `<rect x="${f(baseSX - ccHalf)}" y="${f(apexSY - ccHalf)}" width="${f(ccHalf * 2)}" height="${f(ccHalf * 2)}" ${paint}/>`;
         };
-        if (ccHaloPaint) collapsedCladeParts.push(ccShapeEl(ccHaloPaint));
+        // Opaque backing in the canvas background (with the halo as its stroke) so
+        // branches underneath do not show through the translucent fill.
+        collapsedCladeParts.push(ccShapeEl(ccHalo > 0
+          ? `fill="${esc(bg)}" stroke="${esc(ccHaloCol)}" stroke-width="${ccHalo * 2}" stroke-linejoin="round"`
+          : `fill="${esc(bg)}" stroke="none"`));
         collapsedCladeParts.push(ccShapeEl(ccPaint));
       } else {
         const pts = `${f(apexSX)},${f(apexSY)} ${f(baseSX)},${f(tSY)} ${f(baseSX)},${f(bSY)}`;
@@ -1660,6 +1665,7 @@ export function buildGraphicSVG(ctx, fullTree = false, transparent = false) {
       ${branchShapeParts.join('\n      ')}
     </g>
     <g id="Tree-CollapsedClades">
+      ${collapsedCladeLineParts.join('\n      ')}
       ${collapsedCladeParts.join('\n      ')}
     </g>
     <g id="Tree-NodeBg">

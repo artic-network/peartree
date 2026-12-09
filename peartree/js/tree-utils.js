@@ -167,6 +167,10 @@ export function computeLayoutFromGraph(graph, subtreeRootId = null, options = {}
   // collapsedCladeHeightN: how many tip-row slots each collapsed clade occupies.
   // null/undefined means use the clade's actual tip count.
   const collapsedHeightN = options.collapsedCladeHeightN != null ? Math.max(1, +options.collapsedCladeHeightN) : null;
+  // collapsedCladeSpan: fraction 0–1 taking each collapsed clade from one tip row (0)
+  // to one row per tip it contains (1).  Takes precedence over collapsedCladeHeightN.
+  const collapsedSpan = options.collapsedCladeSpan != null && Number.isFinite(+options.collapsedCladeSpan)
+    ? Math.min(1, Math.max(0, +options.collapsedCladeSpan)) : null;
 
   let tipCounter = 0;
   const layoutNodes = [];
@@ -219,7 +223,9 @@ export function computeLayoutFromGraph(graph, subtreeRootId = null, options = {}
         // heightN is the number of row-slots this clade occupies in the layout.
         // Cap at the clade's own real tip count so it never occupies more space
         // than it would when fully expanded.
-        const heightN  = collapsedHeightN != null ? Math.min(collapsedHeightN, realTipCount) : realTipCount;
+        const heightN  = collapsedSpan != null
+          ? 1 + (realTipCount - 1) * collapsedSpan
+          : (collapsedHeightN != null ? Math.min(collapsedHeightN, realTipCount) : realTipCount);
         const maxX     = _subtreeMaxX(gnodes, hiddenNodeIds, collapsedCladeIds, nodeIdx, fromNodeIdx, xFromRoot, clampNeg);
         entry.isCollapsed       = true;
         entry.collapsedTipCount = heightN;   // layout height (row-slots)
