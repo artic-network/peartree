@@ -283,7 +283,6 @@ export class TreeRenderer {
     this._reorderToCollapsedN   = null;   // Map<id, newCollapsedTipCount>
     this._reorderFromScaleY     = null;   // viewport scaleY at animation start (fitViewport mode)
     this._reorderToScaleY       = null;   // viewport scaleY target
-    this._reorderFromOffsetY    = null;   // viewport offsetY at animation start
     this._reorderToOffsetY      = null;   // viewport offsetY target
     this._reorderAlpha          = 1;      // 0→1; 1 = not animating
 
@@ -373,7 +372,6 @@ export class TreeRenderer {
     this._layoutSolverMaxIter = 8;
     this._layoutSolverDebug = false;
     this._layoutSolvedScaleY = null;
-    this._layoutSolverLastLogKey = '';
 
     this._setupEvents();
     this._loop();
@@ -838,14 +836,13 @@ export class TreeRenderer {
     // Optionally lerp the viewport in the same animation so it stays in sync.
     if (fitViewport) {
       this._reorderFromScaleY  = this.scaleY;
-      this._reorderFromOffsetY = this.offsetY;
       // Compute where fitToWindow() would land, using the same clamping logic
       // as _setTarget, WITHOUT snapping scaleY/offsetY (an immediate snap would
       // pre-jump to the final scale before the first animation frame, causing a
       // visible one-frame flash and making subsequent drags start from the wrong
       // position because the "from" snapshot would pick up the pre-jumped value).
       const rawOffsetY           = this.treePaddingTop - this.minScaleY;
-      this._reorderToScaleY      = Math.max(this.minScaleY, this.minScaleY);  // = minScaleY
+      this._reorderToScaleY      = this.minScaleY;
       this._reorderToOffsetY     = this._clampedOffsetY(rawOffsetY, this._reorderToScaleY);
       // Keep the spring target in sync so it doesn't re-animate after the
       // reorder finishes.  Don't snap immediately — the reorder owns the lerp.
@@ -1582,11 +1579,6 @@ export class TreeRenderer {
     this._measureLabels();
     this._updateScaleX(false);
     this._dirty = true;
-  }
-
-  /** Legacy no-op kept for compatibility with older saved settings/UI code. */
-  setTipLabelShapeMarginRight(n) {
-    void n;
   }
 
   /** Set the spacing (px) between consecutive tip-label shapes. */
@@ -3096,15 +3088,6 @@ export class TreeRenderer {
     return Math.max(1, (this.maxY || 1) - 1);
   }
 
-  /**
-   * Pixel overhead (px) needed above/below the first/last tip row to keep
-   * shapes, node bars, and branch labels within the canvas bounds.
-   */
-  _vertOverheadPx() {
-    // Vertical clearance is solved by _layoutDecorationPad; keep structural overhead at zero.
-    return 0;
-  }
-
   /** Recompute the minimum scaleY (tree fits the viewport vertically). */
   _updateMinScaleY() {
     const H = this.canvas.clientHeight;
@@ -3116,18 +3099,15 @@ export class TreeRenderer {
     // Reserve pixel margins for shapes and labels above/below the tip rows.
     // Setting treePaddingTop/Bottom ensures all callers (fitToWindow,
     // _clampedOffsetY, setData, etc.) automatically preserve this margin.
-    const extra = this._vertOverheadPx();
-    this.treePaddingTop    = extra + (this._layoutDecorationPad?.top ?? 0);
-    this.treePaddingBottom = extra + (this._layoutDecorationPad?.bottom ?? 0);
-    // Strict mode: no extra fit safety margin beyond solved decoration overflow.
-    const fitSafetyPx = 0;
-    const plotH = Math.max(0, H - this.treePaddingTop - this.treePaddingBottom - fitSafetyPx);
+    this.treePaddingTop    = this._layoutDecorationPad?.top ?? 0;
+    this.treePaddingBottom = this._layoutDecorationPad?.bottom ?? 0;
+    const plotH = Math.max(0, H - this.treePaddingTop - this.treePaddingBottom);
     // The tree rectangle spans tip rows 1 … maxY; decorations live in padding.
     this.minScaleY = plotH / this._tipRowSpan();
   }
 
   /**
-   * Called after any change that affects _vertOverheadPx() (shape/halo sizes,
+   * Called after any change that affects the decoration padding (shape/halo sizes,
    * node bars width). Preserves the current vertical zoom factor:
    *   - If at fit-to-window (zoomRatio ≈ 1), refits to the new minScaleY.
    *   - If zoomed in, keeps the same ratio relative to the new minScaleY.
@@ -3547,7 +3527,6 @@ export class TreeRenderer {
         this._reorderToCollapsedN = null;
         this._reorderFromScaleY = null;
         this._reorderToScaleY = null;
-        this._reorderFromOffsetY = null;
         this._reorderToOffsetY = null;
         this._reorderAlpha = 1;
         this._dirty = true;
@@ -5957,15 +5936,6 @@ export class TreeRenderer {
     }
     this._descendantTipsCache?.set(nodeId, result);
     return result;
-  }
-
-  /** Darken a CSS hex colour by multiplying each channel by `factor` (0–1). */
-  _darkenColor(hex, factor) {
-    const h = hex.replace('#', '');
-    const r = Math.round(parseInt(h.slice(0, 2), 16) * factor);
-    const g = Math.round(parseInt(h.slice(2, 4), 16) * factor);
-    const b = Math.round(parseInt(h.slice(4, 6), 16) * factor);
-    return `rgb(${r},${g},${b})`;
   }
 
   /**

@@ -52,11 +52,6 @@ async function fetchWithFallback(relativePath) {
   return r2.text();
 }
 
-/** Fetch the example tree via fetchWithFallback. */
-async function fetchExampleTree() {
-  return fetchWithFallback(EXAMPLE_TREE_PATH);
-}
-
 // Single source of truth for URL<->ui flag mapping used by app(), embed(), and
 // embedFrame(). Keep this aligned with the UI options documented for embeds.
 const PT_UI_FLAG_DEFS = [
@@ -519,17 +514,17 @@ async function _initCore(root = document) {
       if (row) row.style.display = show ? '' : 'none';
     }
     // Span only applies to clade triangles; the other shapes take a single tip row.
-    const spanRow = $('collapsed-height-n-row');
+    const spanRow = $('collapsed-clade-span-row');
     if (spanRow) spanRow.style.display = show ? 'none' : '';
   }
   /** Span as a fraction 0–1; always 0 (a single tip row) unless the shape is the clade triangle. */
   function _collapsedSpanFraction() {
     if ((collapsedCladeShapeEl?.value || 'triangle') !== 'triangle') return 0;
-    return (parseInt($('collapsed-height-n-slider')?.value) || 0) / 100;
+    return (parseInt(collapsedCladeSpanSlider?.value) || 0) / 100;
   }
   const collapsedStrokeWidthSlider = $('collapsed-stroke-width-slider');
   const collapsedStrokeOpacitySlider = $('collapsed-stroke-opacity-slider');
-  const collapsedHeightNSlider = $('collapsed-height-n-slider');
+  const collapsedCladeSpanSlider = $('collapsed-clade-span-slider');
   const collapsedCladeFontSizeSlider = $('collapsed-clade-font-size-slider');
   const collapsedCladeColourByEl     = $('collapsed-clade-colour-by');
   const collapsedCladeConfigureRow   = $('collapsed-clade-configure-row');
@@ -632,7 +627,6 @@ async function _initCore(root = document) {
   const branchShapeExtraColourBys     = [2, 3, 4].map(n => $(`branch-shape-${n}-colour-by`));
   const branchShapeExtraCountBys      = [2, 3, 4].map(n => $(`branch-shape-${n}-count-by`));
   const branchShapeExtraConfigureRows = [2, 3, 4].map(n => $(`branch-shape-${n}-configure-row`));
-  const branchShapeExtraConfigureBtns = [2, 3, 4].map(n => $(`branch-shape-${n}-configure-btn`));
   const branchShapeExtraSectionEls    = [2, 3, 4].map(n => $(`branch-shape-${n}-section`));
   const branchShapeExtraDetailEls     = [2, 3, 4].map(n => $(`branch-shape-${n}-detail`));
   const optionsVisibility = createDeclarativeOptionsController({ root, scopeSelector: '#palette-panel' });
@@ -642,7 +636,6 @@ async function _initCore(root = document) {
   const tipLabelShapeExtraEls           = Array.from({length: EXTRA_SHAPE_COUNT}, (_, i) => $(`tip-label-shape-${i + 2}`));
   const tipLabelShapeExtraColourBys     = Array.from({length: EXTRA_SHAPE_COUNT}, (_, i) => $(`tip-label-shape-${i + 2}-colour-by`));
   const tipLabelShapeExtraConfigureRows  = Array.from({length: EXTRA_SHAPE_COUNT}, (_, i) => $(`tip-label-shape-${i + 2}-configure-row`));
-  const tipLabelShapeExtraConfigureBtns  = Array.from({length: EXTRA_SHAPE_COUNT}, (_, i) => $(`tip-label-shape-${i + 2}-configure-btn`));
   // Annotation colour config modal
   const annotConfigOverlay       = $('annot-config-overlay');
   const annotConfigTitle         = $('annot-config-title');
@@ -1442,7 +1435,7 @@ async function _initCore(root = document) {
       collapsedCladeBgColor:  collapsedCladeBgEl?.value,
       collapsedCladeStrokeWidth: collapsedStrokeWidthSlider.value,
       collapsedCladeStrokeOpacity: collapsedStrokeOpacitySlider.value,
-      collapsedCladeSpanPct:  collapsedHeightNSlider.value,
+      collapsedCladeSpanPct:  collapsedCladeSpanSlider.value,
       collapsedCladeFontSize: collapsedCladeFontSizeSlider.value,
       rootStemPct:        rootStemPctSlider.value,
       introAnimation:     introAnimationSetting,
@@ -2029,8 +2022,8 @@ async function _initCore(root = document) {
       $('collapsed-stroke-opacity-value').textContent = s.collapsedCladeStrokeOpacity;
     }
     if (s.collapsedCladeSpanPct != null) {
-      collapsedHeightNSlider.value = s.collapsedCladeSpanPct;
-      $('collapsed-height-n-value').textContent = collapsedHeightNSlider.value + '%';
+      collapsedCladeSpanSlider.value = s.collapsedCladeSpanPct;
+      $('collapsed-clade-span-value').textContent = collapsedCladeSpanSlider.value + '%';
     }
     if (s.collapsedCladeFontSize != null) {
       collapsedCladeFontSizeSlider.value = s.collapsedCladeFontSize;
@@ -2094,7 +2087,7 @@ async function _initCore(root = document) {
     if (s.branchLabelDecimalPlaces != null && branchLabelDpEl) branchLabelDpEl.value = String(s.branchLabelDecimalPlaces);
     if (s.paintColour) paintColourPickerEl.value = s.paintColour;
     // Set themeSelect to the stored theme name (or 'custom' if not known).
-    const themeName = s.theme && themeManager.registry.has(s.theme) ? s.theme : (s.theme === 'custom' ? 'custom' : 'custom');
+    const themeName = s.theme && themeManager.registry.has(s.theme) ? s.theme : ('custom');
     if (themeSelect) themeSelect.value = themeName;
     _syncThemeButtons();
     if (renderer) {
@@ -2657,10 +2650,6 @@ async function _initCore(root = document) {
     htm.style.backgroundColor = s.backgroundColor != null ? String(s.backgroundColor) : '';
 
     const _px = (v) => { const n = parseFloat(v); return (v != null && !isNaN(n)) ? `${n}px` : ''; };
-    const _pxOr0 = (v) => {
-      const n = parseFloat(v);
-      return (v != null && !isNaN(n)) ? `${n}px` : '0px';
-    };
     htm.style.paddingTop    = _px(s.paddingTop);
     htm.style.paddingRight  = _px(s.paddingRight);
     htm.style.paddingBottom = _px(s.paddingBottom);
@@ -9637,9 +9626,9 @@ async function _initCore(root = document) {
     if (renderer) { renderer.setSettings(_buildRendererSettings()); renderer._dirty = true; }
     saveSettings();
   });
-  optionsController.on('collapsed-height-n-slider', ({ type }) => {
+  optionsController.on('collapsed-clade-span-slider', ({ type }) => {
     if (type !== 'input') return;
-    $('collapsed-height-n-value').textContent = collapsedHeightNSlider.value + '%';
+    $('collapsed-clade-span-value').textContent = collapsedCladeSpanSlider.value + '%';
     _relayoutCollapsedSpan();
     saveSettings();
   });
