@@ -615,6 +615,7 @@ export class TreeRenderer {
     this._collapsedCladeStrokeWidth  = s.collapsedCladeStrokeWidth  != null ? +s.collapsedCladeStrokeWidth  : (this._collapsedCladeStrokeWidth  ?? 1);
     this._collapsedCladeStrokeOpacity = s.collapsedCladeStrokeOpacity != null ? +s.collapsedCladeStrokeOpacity : (this._collapsedCladeStrokeOpacity ?? 1);
     this._collapsedCladeShape    = s.collapsedCladeShape    ?? (this._collapsedCladeShape    ?? 'triangle');
+    this._collapsedCladePosition = s.collapsedCladePosition ?? (this._collapsedCladePosition ?? 'latest');
     this._collapsedCladeSizeBy   = s.collapsedCladeSizeBy   ?? (this._collapsedCladeSizeBy   ?? 'area');
     this._collapsedCladeMaxSize  = s.collapsedCladeMaxSize  != null ? +s.collapsedCladeMaxSize  : (this._collapsedCladeMaxSize  ?? 30);
     this._collapsedCladeBgColor  = s.collapsedCladeBgColor ?? (this._collapsedCladeBgColor ?? null);  // null = follow tip halo colour
@@ -4287,7 +4288,7 @@ export class TreeRenderer {
     const alignX    = aligned ? toX(this.maxX) : null;
     let left = -Infinity, right = -Infinity;
     for (const n of tipNodes) {
-      const tipX = alignX ?? (toX(n.collapsedMaxX ?? n.x) + this._collapsedShapeHalf(n));
+      const tipX = alignX ?? (toX(this._collapsedShapeWX(n)) + this._collapsedShapeHalf(n));
       const l = tipX + overhead;   // where the label text starts (after spacing and any label shapes)
       const r = l + (this._tipLabelWidths?.get(n.id) ?? 0);
       if (l > left)  left  = l;
@@ -4705,6 +4706,25 @@ export class TreeRenderer {
     return Math.max(2, f * (this._collapsedCladeMaxSize ?? 30) / 2);
   }
 
+  /**
+   * World-x at which a collapsed clade's shape sits: for a clade triangle (and
+   * for ordinary tips) the node's right-hand extent; for circle / square /
+   * triangle shapes the x of the clade's latest (most divergent) tip, its
+   * earliest (least divergent) tip, or the midpoint of the two, per
+   * _collapsedCladePosition.
+   */
+  _collapsedShapeWX(node) {
+    const maxX = node.collapsedMaxX ?? node.x;
+    const pos  = this._collapsedCladePosition ?? 'latest';
+    if (!node.isCollapsed || pos === 'latest' || (this._collapsedCladeShape ?? 'triangle') === 'triangle') return maxX;
+    if (node._ccMinX === undefined) {
+      let m = Infinity;
+      for (const t of node.collapsedTipNames ?? []) if (t.x < m) m = t.x;
+      node._ccMinX = Number.isFinite(m) ? Math.min(m, maxX) : maxX;
+    }
+    return pos === 'earliest' ? node._ccMinX : (node._ccMinX + maxX) / 2;
+  }
+
   /** True when a collapsed clade shows one label per enclosed tip (full-height, unnamed triangle). */
   _collapsedShowsTipLabels(node) {
     return (this._collapsedCladeShape ?? 'triangle') === 'triangle'
@@ -4720,7 +4740,7 @@ export class TreeRenderer {
    */
   _tipRightWX(node, pxPerX = this.scaleX) {
     const half = this._collapsedShapeHalf(node);
-    return (node.collapsedMaxX ?? node.x) + (half > 0 && pxPerX > 0 ? half / pxPerX : 0);
+    return this._collapsedShapeWX(node) + (half > 0 && pxPerX > 0 ? half / pxPerX : 0);
   }
 
   /**
@@ -4730,6 +4750,44 @@ export class TreeRenderer {
    */
   _collapsedShapeHalfHeight(half) {
     return this._collapsedCladeShape === 'equilateral' ? half * 2 / Math.sqrt(3) : half;
+  }
+
+  /**
+   * Draw a selection / hover marker on a collapsed clade drawn as a circle,
+   * square or triangle: a ring just outside the shape's outline and a
+   * translucent fill over it.  Returns false (drawing nothing) for any other node.
+   */
+  _drawCollapsedShapeMarker(node, { ringColor, ringWidth, ringOpacity, fillColor, fillOpacity }) {
+    const half0 = this._collapsedShapeHalf(node);
+    if (!(half0 > 0)) return false;
+    const ctx   = this.ctx;
+    const shape = this._collapsedCladeShape;
+    const cx    = this._wx(this._collapsedShapeWX(node));
+    const cy    = this._wy(node.y);
+    const half  = half0 + (this._collapsedCladeStrokeWidth ?? 1) / 2 + ringWidth / 2 + 1;
+    const halfH = this._collapsedShapeHalfHeight(half);
+    ctx.beginPath();
+    if (shape === 'circle') {
+      ctx.arc(cx, cy, half, 0, Math.PI * 2);
+    } else if (shape === 'equilateral') {
+      ctx.moveTo(cx - half, cy);
+      ctx.lineTo(cx + half, cy - halfH);
+      ctx.lineTo(cx + half, cy + halfH);
+      ctx.closePath();
+    } else {
+      ctx.rect(cx - half, cy - half, half * 2, half * 2);
+    }
+    ctx.save();
+    ctx.lineJoin    = 'round';
+    ctx.globalAlpha = ringOpacity;
+    ctx.strokeStyle = ringColor;
+    ctx.lineWidth   = ringWidth;
+    ctx.stroke();
+    ctx.globalAlpha = fillOpacity;
+    ctx.fillStyle   = fillColor;
+    ctx.fill();
+    ctx.restore();
+    return true;
   }
 
   /** Draw collapsed-clade shapes (clade triangle, circle, square or equilateral triangle) over the branches. */
@@ -4755,7 +4813,7 @@ export class TreeRenderer {
 
       const apexSX  = this._wx(node.x);
       const apexSY  = this._wy(node.y);
-      const baseSX  = this._wx(node.collapsedMaxX);
+      const baseSX  = this._wx(this._collapsedShapeWX(node));
       const topSY   = this._wy(node.y - halfN);
       const botSY   = this._wy(node.y + halfN);
 
@@ -5053,7 +5111,7 @@ export class TreeRenderer {
           if (_pixelHeight < _cladeFontSize) continue;  // label won't show; skip connector
           const _labelY  = Math.max(node.y - _halfN, Math.min(node.y + _halfN,
                              Math.max(yWorldMin, Math.min(yWorldMax, node.y))));
-          const tipEdgeX = this._wx(node.collapsedMaxX) + _shapeHalf;
+          const tipEdgeX = this._wx(this._collapsedShapeWX(node)) + _shapeHalf;
           const lineEndX = alignLabelX + (_shOffset > 0 ? _shML : 0);
           if (lineEndX - tipEdgeX < 8) continue;
           ctx.moveTo(tipEdgeX, this._wy(_labelY));
@@ -5105,7 +5163,7 @@ export class TreeRenderer {
           const _labelY = Math.max(node.y - _halfN,
                             Math.min(node.y + _halfN,
                               Math.max(yWorldMin, Math.min(yWorldMax, node.y))));
-          const _bX  = alignLabelX ?? (this._wx(node.collapsedMaxX) + _shapeHalf);
+          const _bX  = alignLabelX ?? (this._wx(this._collapsedShapeWX(node)) + _shapeHalf);
           const label = _hasName ? _nodeName.trim() : `${node.collapsedRealTips} tips`;
           ctx.font = this._font(_cladeFontSize, this._collapsedCladeTypefaceKey, this._collapsedCladeTypefaceStyle);
           if (dim) {
@@ -5254,7 +5312,17 @@ export class TreeRenderer {
     // node is explicitly set by the app (e.g., after collapsing a clade).
     if (this._mrcaNodeId) {
       const mn = this.nodeMap.get(this._mrcaNodeId);
-      if (mn) {
+      // A collapsed clade drawn as a circle / square / triangle is marked on the
+      // shape itself rather than at its root node.
+      if (mn && this._drawCollapsedShapeMarker(mn, {
+        ringColor:   this.selectedNodeStrokeColor,
+        ringWidth:   this.selectedNodeStrokeWidth,
+        ringOpacity: this.selectedNodeStrokeOpacity,
+        fillColor:   this.selectedNodeFillColor,
+        fillOpacity: this.selectedNodeFillOpacity,
+      })) {
+        // drawn on the shape
+      } else if (mn) {
         const mnx     = this._wx(mn.x);
         const mny     = this._wy(mn.y);
         const gf      = this.selectedNodeGrowthFactor;
@@ -5273,7 +5341,7 @@ export class TreeRenderer {
         ctx.globalAlpha = 1;
 
         // Re-draw original node shape (above ring, below filled disk)
-        if (nodeR > 0 && this._collapsedShapeHalf(mn) === 0) {
+        if (nodeR > 0) {
           ctx.beginPath();
           ctx.arc(mnx, mny, nodeR, 0, Math.PI * 2);
           ctx.fillStyle = this.nodeShapeColor;
@@ -5293,7 +5361,15 @@ export class TreeRenderer {
     // Pass 4 – hovered node: always visible in nodes-mode, distinct colour, minimum size
     if (this._mode === 'nodes' && this._hoveredNodeId) {
       const hn = this.nodeMap.get(this._hoveredNodeId);
-      if (hn) {
+      if (hn && this._drawCollapsedShapeMarker(hn, {
+        ringColor:   this.nodeHoverStrokeColor,
+        ringWidth:   this.nodeHoverStrokeWidth,
+        ringOpacity: this.nodeHoverStrokeOpacity,
+        fillColor:   this.nodeHoverFillColor,
+        fillOpacity: this.nodeHoverFillOpacity,
+      })) {
+        // drawn on the shape
+      } else if (hn) {
         const hx           = this._wx(hn.x);
         const hy           = this._wy(hn.y);
         const baseR        = hn.isTip ? r : nodeR;
@@ -5593,7 +5669,7 @@ export class TreeRenderer {
       const halfN  = node.collapsedTipCount / 2;
       const apexSX = this._wx(node.x);
       const apexSY = this._wy(node.y);
-      const baseSX = this._wx(node.collapsedMaxX);
+      const baseSX = this._wx(this._collapsedShapeWX(node));
       const topSY  = this._wy(node.y - halfN);
       const botSY  = this._wy(node.y + halfN);
       // Circle / square: hit the shape itself or its connecting line.

@@ -1585,6 +1585,20 @@ function _sectionCollapsedClades() {
         ],
       },
       {
+        rowId: 'collapsed-clade-position-row',
+        rowStyle: 'display:none',
+        kind: 'select',
+        id: 'collapsed-clade-position',
+        title: 'Horizontal position of the shape: at the clade\'s latest (most divergent) tip, its earliest (least divergent) tip, or midway between them',
+        label: 'Position',
+        labelIcon: 'bi bi-arrows form-label-sm',
+        options: [
+          { value: 'latest', label: 'Latest tip' },
+          { value: 'earliest', label: 'Earliest tip' },
+          { value: 'midpoint', label: 'Midpoint' },
+        ],
+      },
+      {
         rowId: 'collapsed-clade-size-by-row',
         rowStyle: 'display:none',
         kind: 'select',

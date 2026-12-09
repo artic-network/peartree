@@ -480,13 +480,14 @@ async function _initCore(root = document) {
   const collapsedOpacitySlider = $('collapsed-opacity-slider');
   const collapsedCladeShapeEl        = $('collapsed-clade-shape');
   const collapsedCladeSizeByEl       = $('collapsed-clade-size-by');
+  const collapsedCladePositionEl     = $('collapsed-clade-position');
   const collapsedCladeMaxSizeSlider  = $('collapsed-clade-max-size-slider');
   const collapsedCladeHaloSlider     = $('collapsed-clade-halo-slider');
   const collapsedCladeBgEl           = $('collapsed-clade-bg-color');
   /** Size by / Max size only apply to circle and square collapsed-clade shapes. */
   function _syncCollapsedShapeRows() {
     const show = (collapsedCladeShapeEl?.value || 'triangle') !== 'triangle';
-    for (const id of ['collapsed-clade-size-by-row', 'collapsed-clade-max-size-row']) {
+    for (const id of ['collapsed-clade-position-row', 'collapsed-clade-size-by-row', 'collapsed-clade-max-size-row']) {
       const row = $(id);
       if (row) row.style.display = show ? '' : 'none';
     }
@@ -1224,6 +1225,7 @@ async function _initCore(root = document) {
       collapsedCladeOpacity:  collapsedOpacitySlider.value,
       collapsedCladeShape:    collapsedCladeShapeEl?.value || 'triangle',
       collapsedCladeSizeBy:   collapsedCladeSizeByEl?.value || 'area',
+      collapsedCladePosition: collapsedCladePositionEl?.value || 'latest',
       collapsedCladeMaxSize:  collapsedCladeMaxSizeSlider?.value || '30',
       collapsedCladeHaloSize: collapsedCladeHaloSlider?.value ?? '1',
       collapsedCladeBgColor:  collapsedCladeBgEl?.value,
@@ -1742,6 +1744,7 @@ async function _initCore(root = document) {
     if (s.nodeBarsRange)  nodeBarsRangeEl.value  = s.nodeBarsRange;
     if (collapsedCladeShapeEl && s.collapsedCladeShape) collapsedCladeShapeEl.value = s.collapsedCladeShape;
     if (collapsedCladeSizeByEl && s.collapsedCladeSizeBy) collapsedCladeSizeByEl.value = s.collapsedCladeSizeBy;
+    if (collapsedCladePositionEl && s.collapsedCladePosition) collapsedCladePositionEl.value = s.collapsedCladePosition;
     if (collapsedCladeMaxSizeSlider && s.collapsedCladeMaxSize != null) {
       collapsedCladeMaxSizeSlider.value = s.collapsedCladeMaxSize;
       $('collapsed-clade-max-size-value').textContent = s.collapsedCladeMaxSize;
@@ -2266,6 +2269,7 @@ async function _initCore(root = document) {
       collapsedCladeOpacity:  parseFloat(collapsedOpacitySlider.value),
       collapsedCladeShape:    collapsedCladeShapeEl?.value || 'triangle',
       collapsedCladeSizeBy:   collapsedCladeSizeByEl?.value || 'area',
+      collapsedCladePosition: collapsedCladePositionEl?.value || 'latest',
       collapsedCladeMaxSize:  parseInt(collapsedCladeMaxSizeSlider?.value ?? '30') || 30,
       collapsedCladeHaloSize: parseInt(collapsedCladeHaloSlider?.value ?? '1') || 0,
       collapsedCladeBgColor:  collapsedCladeBgEl?.value || null,
@@ -8942,6 +8946,10 @@ async function _initCore(root = document) {
 
   optionsController.on('collapsed-clade-shape', () => {
     _syncCollapsedShapeRows();
+    if (renderer) { renderer.setSettings(_buildRendererSettings()); renderer._dirty = true; }
+    saveSettings();
+  });
+  optionsController.on('collapsed-clade-position', () => {
     if (renderer) { renderer.setSettings(_buildRendererSettings()); renderer._dirty = true; }
     saveSettings();
   });

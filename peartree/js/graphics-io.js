@@ -1345,7 +1345,7 @@ export function buildGraphicSVG(ctx, fullTree = false, transparent = false) {
       const halfN  = node.collapsedTipCount / 2;
       const apexSX = toSX(node.x);
       const apexSY = toSY(node.y);
-      const baseSX = toSX(node.collapsedMaxX);
+      const baseSX = toSX(renderer._collapsedShapeWX(node));
       const tSY    = toSY(node.y - halfN);
       const bSY    = toSY(node.y + halfN);
       // Circle / square shapes: half-size in px (0 for triangles), centred at baseSX.
