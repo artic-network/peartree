@@ -648,7 +648,7 @@ export function buildGraphicSVG(ctx, fullTree = false, transparent = false) {
 
       const minTipY = Math.min(...tipNodes.map(_tipTopY));
       const maxTipY = Math.max(...tipNodes.map(_tipBotY));
-      const maxTipX = Math.max(...tipNodes.map(n => n.collapsedMaxX ?? n.x));
+      const maxTipX = Math.max(...tipNodes.map(n => renderer._tipRightWX(n, sx)));
 
       const halfRowPx = sy / 2;
       let topSY = toSY(minTipY) - halfRowPx;
@@ -703,7 +703,7 @@ export function buildGraphicSVG(ctx, fullTree = false, transparent = false) {
             radius: chR,
             toX: toSX,
             toY: toSY,
-            getTipX: t => t.collapsedMaxX ?? t.x,
+            getTipX: t => renderer._tipRightWX(t, sx),
             getHalfY: _halfNY,
           });
         } else {
@@ -739,7 +739,7 @@ export function buildGraphicSVG(ctx, fullTree = false, transparent = false) {
             radius: chR,
             toX: toSX,
             toY: toSY,
-            getTipX: t => t.collapsedMaxX ?? t.x,
+            getTipX: t => renderer._tipRightWX(t, sx),
             getHalfY: _halfNY,
           });
           p.lineTo(leftX_ + cr, botPadY_);
@@ -1348,25 +1348,56 @@ export function buildGraphicSVG(ctx, fullTree = false, transparent = false) {
       const baseSX = toSX(node.collapsedMaxX);
       const tSY    = toSY(node.y - halfN);
       const bSY    = toSY(node.y + halfN);
-      if (!fullTree && (bSY < -MARGIN || tSY > ttH_eff + MARGIN)) continue;
+      // Circle / square shapes: half-size in px (0 for triangles), centred at baseSX.
+      const ccHalf = renderer._collapsedShapeHalf(node);
+      const ccHalfH = renderer._collapsedShapeHalfHeight(ccHalf);
+      if (!fullTree && (Math.max(bSY, apexSY + ccHalfH) < -MARGIN || Math.min(tSY, apexSY - ccHalfH) > ttH_eff + MARGIN)) continue;
 
       const colour = node.collapsedColour ?? renderer.tipShapeColor;
-      const pts    = `${f(apexSX)},${f(apexSY)} ${f(baseSX)},${f(tSY)} ${f(baseSX)},${f(bSY)}`;
       const ccStrokeW = renderer._collapsedCladeStrokeWidth ?? 1;
       const ccStrokeOp = renderer._collapsedCladeStrokeOpacity ?? 1;
-      collapsedCladeParts.push(`<polygon points="${pts}" fill="${esc(colour)}" fill-opacity="${ccOpacity}" stroke="${esc(colour)}" stroke-width="${ccStrokeW}" stroke-opacity="${ccStrokeOp}"/>`);
+      const ccPaint = `fill="${esc(colour)}" fill-opacity="${ccOpacity}" stroke="${esc(colour)}" stroke-width="${ccStrokeW}" stroke-opacity="${ccStrokeOp}"`;
+      // Background halo: a bg-coloured band behind the shape's outline.
+      const ccHalo = renderer._collapsedCladeHaloSize ?? renderer.tipHaloSize ?? 0;
+      const ccHaloCol = renderer._collapsedCladeBgColor || tipBgColor;
+      const ccHaloPaint = ccHalo > 0
+        ? `fill="${esc(ccHaloCol)}" stroke="${esc(ccHaloCol)}" stroke-width="${ccHalo * 2}" stroke-linejoin="round"`
+        : null;
+      if (ccHalf > 0) {
+        // Branch-style line from the clade's root node to the shape.
+        if (baseSX - ccHalf > apexSX) {
+          collapsedCladeParts.push(`<line x1="${f(apexSX)}" y1="${f(apexSY)}" x2="${f(baseSX - ccHalf)}" y2="${f(apexSY)}" stroke="${esc(bc)}" stroke-width="${bw}"/>`);
+        }
+        const ccShapeEl = (paint) => {
+          if (renderer._collapsedCladeShape === 'circle') {
+            return `<circle cx="${f(baseSX)}" cy="${f(apexSY)}" r="${f(ccHalf)}" ${paint}/>`;
+          }
+          if (renderer._collapsedCladeShape === 'equilateral') {
+            // Equilateral triangle, apex to the left.
+            const hh = renderer._collapsedShapeHalfHeight(ccHalf);
+            return `<polygon points="${f(baseSX - ccHalf)},${f(apexSY)} ${f(baseSX + ccHalf)},${f(apexSY - hh)} ${f(baseSX + ccHalf)},${f(apexSY + hh)}" ${paint}/>`;
+          }
+          return `<rect x="${f(baseSX - ccHalf)}" y="${f(apexSY - ccHalf)}" width="${f(ccHalf * 2)}" height="${f(ccHalf * 2)}" ${paint}/>`;
+        };
+        if (ccHaloPaint) collapsedCladeParts.push(ccShapeEl(ccHaloPaint));
+        collapsedCladeParts.push(ccShapeEl(ccPaint));
+      } else {
+        const pts = `${f(apexSX)},${f(apexSY)} ${f(baseSX)},${f(tSY)} ${f(baseSX)},${f(bSY)}`;
+        if (ccHaloPaint) collapsedCladeParts.push(`<polygon points="${pts}" ${ccHaloPaint}/>`);
+        collapsedCladeParts.push(`<polygon points="${pts}" ${ccPaint}/>`);
+      }
 
-      // Labels — skip if triangle is too small to show text.
-      const pixH = node.collapsedTipCount * sy;
+      // Labels — skip if the shape is too small to show text.
+      const pixH = Math.max(node.collapsedTipCount * sy, ccHalfH * 2);
       if (pixH < ccFontSize) continue;
       const _nodeName = node.annotations?.['Name'];
       const _hasName  = _nodeName?.trim();
       const _selClade = _svgIsSelectedClade(node);
       const _dimClade = _svgHasSelection && !_selClade;
-      const bX = alignLabelX ?? (baseSX + ccLblSp);
+      const bX = alignLabelX ?? (baseSX + ccHalf + ccLblSp);
       const labelTX = bX + _svgTxOff;
 
-      if (!_hasName && node.collapsedTipNames && Math.round(node.collapsedTipCount) >= node.collapsedRealTips) {
+      if (renderer._collapsedShowsTipLabels(node)) {
         // Full-height: render individual tip names.
         const N      = node.collapsedRealTips;
         const topWY  = node.y - (N - 1) / 2;
@@ -1379,7 +1410,7 @@ export function buildGraphicSVG(ctx, fullTree = false, transparent = false) {
           // Connector line (same dash style as regular tips)
           if (alignLabelX !== null && _align !== 'aligned') {
             const lineEndX = alignLabelX + (_svgShOff > 0 ? _svgShML : 0) - 2;
-            if (lineEndX - baseSX >= 8) {
+            if (lineEndX - (baseSX + ccHalf) >= 8) {
               let dashAttr = '';
               if (_align === 'dashed') dashAttr = ` stroke-dasharray="3 4"`;
               else if (_align === 'dots')   dashAttr = ` stroke-dasharray="1 4"`;
@@ -1416,11 +1447,11 @@ export function buildGraphicSVG(ctx, fullTree = false, transparent = false) {
         // Connector line for the single clade label.
         if (alignLabelX !== null && _align !== 'aligned') {
           const lineEndX = alignLabelX + (_svgShOff > 0 ? _svgShML : 0) - ccLblSp;
-          if (lineEndX - baseSX >= 8) {
+          if (lineEndX - (baseSX + ccHalf) >= 8) {
             let dashAttr = '';
             if (_align === 'dashed') dashAttr = ` stroke-dasharray="3 4"`;
             else if (_align === 'dots')   dashAttr = ` stroke-dasharray="1 4"`;
-            connectorParts.push(`<line x1="${f(baseSX)}" y1="${f(labelSY)}" x2="${f(lineEndX)}" y2="${f(labelSY)}" stroke="${esc(renderer.dimLabelColor)}" stroke-width="0.35"${dashAttr}/>`);
+            connectorParts.push(`<line x1="${f(baseSX + ccHalf)}" y1="${f(labelSY)}" x2="${f(lineEndX)}" y2="${f(labelSY)}" stroke="${esc(renderer.dimLabelColor)}" stroke-width="0.35"${dashAttr}/>`);
           }
         }
         let cladeFill = lc;

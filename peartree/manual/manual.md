@@ -441,9 +441,15 @@ The subtree becomes a filled triangle labelled with the clade name and enclosed 
 
 The **Span** control in the **COLLAPSED CLADES** section of the control panel can adjust the vertical size of the triangle shapes. If set to the maximum then the triangles become the size of the number of tips that they contain and the individual labels will be shown if sufficiently zoomed in.
 
+The **Shape** control in the same section draws collapsed clades as a **Circle**, **Square** or **Triangle** (equilateral, with its apex to the left) instead of the default **Clade triangle**. These are centred at the horizontal position of the clade's most divergent tip, joined to the clade's root by a branch line, and sized by the number of tips in the clade: **Max size** sets the width in pixels for the collapsed clade with the most tips, and **Size by** chooses whether the *Area* or the *Radius* of the shape is proportional to the tip count. These shapes always carry a single label (the clade name or tip count), and its size does not change with zoom. **Span** still sets how many tip rows the clade occupies.
+
+The **Halo** and **Halo col.** controls set the width and colour of the halo drawn around each collapsed clade shape, which separates it from branches passing behind; set the width to 0 for no halo. Like the tip and node shape halos, both are part of the theme.
+
 **Changing a triangle's colour:** with a triangle selected, use the colour picker and **Paint** button {%- include 'btn.html', id: "btn-apply-user-colour" %} in the toolbar to assign a custom fill colour. The eraser button {%- include 'btn.html', id: "btn-clear-user-colour" %} resets to the theme default.
 
 {% include 'figure.html', src: "images/clade_collapsed_full.png", alt: "Collapsed clade fully expanded", maxwidth: "80%", bg: "#EAE8E1", legend: "The collapsed clade scaled to show all the tip labels. It has also been coloured using the <b>Paint</b> button." %}
+
+Clicking a collapsed clade selects all the tips hidden inside it, and so selects the clade's node as their common ancestor.
 
 To expand the clade: click the triangle to select it and click **Expand** {%- include 'btn.html', id: "btn-expand-clade" %}. Selecting a clade and then clicking **Expand** {%- include 'btn.html', id: "btn-expand-clade" %} will expand all collapsed subclades and with no selection, all collapse clades visible on the screen.
 

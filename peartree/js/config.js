@@ -129,6 +129,7 @@ export const REQUIRED_THEME_KEYS = [
   // Collapsed Clades
   'collapsedCladeFontSize', 'collapsedCladeStrokeWidth', 'collapsedCladeStrokeOpacity',
   'collapsedCladeTypefaceKey', 'collapsedCladeTypefaceStyle',
+  'collapsedCladeHaloSize', 'collapsedCladeBgColor',
   // Legend
   'legendTextColor', 'legendFontSize', 'legendTypefaceKey', 'legendTypefaceStyle',
   // Axis

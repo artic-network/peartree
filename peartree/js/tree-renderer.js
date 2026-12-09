@@ -614,6 +614,11 @@ export class TreeRenderer {
     this._collapsedCladeOpacity      = s.collapsedCladeOpacity      != null ? +s.collapsedCladeOpacity      : (this._collapsedCladeOpacity      ?? 0.25);
     this._collapsedCladeStrokeWidth  = s.collapsedCladeStrokeWidth  != null ? +s.collapsedCladeStrokeWidth  : (this._collapsedCladeStrokeWidth  ?? 1);
     this._collapsedCladeStrokeOpacity = s.collapsedCladeStrokeOpacity != null ? +s.collapsedCladeStrokeOpacity : (this._collapsedCladeStrokeOpacity ?? 1);
+    this._collapsedCladeShape    = s.collapsedCladeShape    ?? (this._collapsedCladeShape    ?? 'triangle');
+    this._collapsedCladeSizeBy   = s.collapsedCladeSizeBy   ?? (this._collapsedCladeSizeBy   ?? 'area');
+    this._collapsedCladeMaxSize  = s.collapsedCladeMaxSize  != null ? +s.collapsedCladeMaxSize  : (this._collapsedCladeMaxSize  ?? 30);
+    this._collapsedCladeBgColor  = s.collapsedCladeBgColor ?? (this._collapsedCladeBgColor ?? null);  // null = follow tip halo colour
+    this._collapsedCladeHaloSize = s.collapsedCladeHaloSize != null ? +s.collapsedCladeHaloSize : (this._collapsedCladeHaloSize ?? null);  // null = follow tip halo
     this._collapsedCladeHeightN  = s.collapsedCladeHeightN  != null ? +s.collapsedCladeHeightN  : (this._collapsedCladeHeightN  ?? 3);
     this._collapsedCladeFontSize = s.collapsedCladeFontSize != null ? +s.collapsedCladeFontSize : (this._collapsedCladeFontSize ?? 11);
     this._collapsedCladeTypefaceKey   = s.collapsedCladeTypefaceKey   ?? null;  // null = follow main typeface
@@ -2774,6 +2779,16 @@ export class TreeRenderer {
         const baselineEnd = treeRightSX + (this.labelRightPad ?? 0);
         out.right = Math.max(out.right, extraRight, Math.ceil(Math.max(0, projectedEnd - baselineEnd)));
       }
+
+      // Circle / square shapes are centred on the most divergent tip, so they (and
+      // the label that follows them) extend past it by up to half the max size.
+      if ((this._collapsedCladeShape ?? 'triangle') !== 'triangle') {
+        const maxHalf = Math.ceil((this._collapsedCladeMaxSize ?? 30) / 2 + (this._collapsedCladeStrokeWidth ?? 1) / 2 + (this._collapsedCladeHaloSize ?? this.tipHaloSize ?? 0));
+        const maxHalfH = Math.ceil(this._collapsedShapeHalfHeight(maxHalf));
+        out.right  += maxHalf;
+        out.top    = Math.max(out.top, maxHalfH);
+        out.bottom = Math.max(out.bottom, maxHalfH);
+      }
     }
 
     return out;
@@ -4146,7 +4161,7 @@ export class TreeRenderer {
       const tipYs  = tipNodes.map(n => n.y);  // centre y — still used for sorted order
       // For collapsed clade nodes use collapsedMaxX (right tip of the triangle shape)
       // rather than n.x (the root of the collapsed clade).
-      const tipXs  = tipNodes.map(n => n.collapsedMaxX ?? n.x);
+      const tipXs  = tipNodes.map(n => this._tipRightWX(n));
       // For collapsed clade nodes account for their full y-extent (the top and bottom
       // corners of the triangle shape), not just the centre y of the node.
       const _halfNY   = n => (n.isCollapsed && n.collapsedTipCount) ? n.collapsedTipCount / 2 : 0;
@@ -4272,7 +4287,7 @@ export class TreeRenderer {
     const alignX    = aligned ? toX(this.maxX) : null;
     let left = -Infinity, right = -Infinity;
     for (const n of tipNodes) {
-      const tipX = alignX ?? toX(n.collapsedMaxX ?? n.x);
+      const tipX = alignX ?? (toX(n.collapsedMaxX ?? n.x) + this._collapsedShapeHalf(n));
       const l = tipX + overhead;   // where the label text starts (after spacing and any label shapes)
       const r = l + (this._tipLabelWidths?.get(n.id) ?? 0);
       if (l > left)  left  = l;
@@ -4367,7 +4382,7 @@ export class TreeRenderer {
       radius: r,
       toX: x => this._wx(x),
       toY: y => this._wy(y),
-      getTipX: t => t.collapsedMaxX ?? t.x,
+      getTipX: t => this._tipRightWX(t),
       getHalfY: _hN,
     });
   }
@@ -4668,12 +4683,62 @@ export class TreeRenderer {
     ctx.restore();
   }
 
-  /** Draw collapsed-clade triangles over the branches. */
+  /**
+   * Half-width in pixels (radius, or half the side) of the circle / square /
+   * equilateral triangle drawn for a collapsed clade; 0 for clade triangles or when the
+   * node is not collapsed.  The collapsed clade with the most tips gets
+   * _collapsedCladeMaxSize as its diameter; the rest scale by tip count, either
+   * linearly ('radius') or so that area is proportional ('area').
+   */
+  _collapsedShapeHalf(node) {
+    if (!node?.isCollapsed || (this._collapsedCladeShape ?? 'triangle') === 'triangle') return 0;
+    if (this._ccMaxTipsNodes !== this.nodes) {
+      let m = 1;
+      for (const n of this.nodes || []) {
+        if (n.isCollapsed && n.collapsedRealTips > m) m = n.collapsedRealTips;
+      }
+      this._ccMaxTips      = m;
+      this._ccMaxTipsNodes = this.nodes;
+    }
+    const frac = Math.min(1, Math.max(0, (node.collapsedRealTips || 1) / this._ccMaxTips));
+    const f    = this._collapsedCladeSizeBy === 'radius' ? frac : Math.sqrt(frac);
+    return Math.max(2, f * (this._collapsedCladeMaxSize ?? 30) / 2);
+  }
+
+  /** True when a collapsed clade shows one label per enclosed tip (full-height, unnamed triangle). */
+  _collapsedShowsTipLabels(node) {
+    return (this._collapsedCladeShape ?? 'triangle') === 'triangle'
+      && !!node.collapsedTipNames
+      && Math.round(node.collapsedTipCount) >= node.collapsedRealTips
+      && !(node.annotations?.['Name']?.trim());
+  }
+
+  /**
+   * World-x of the right-hand extent of a tip or collapsed clade (including the
+   * radius of a circle / square collapsed shape).  `pxPerX` is the horizontal
+   * scale in pixels per world unit.
+   */
+  _tipRightWX(node, pxPerX = this.scaleX) {
+    const half = this._collapsedShapeHalf(node);
+    return (node.collapsedMaxX ?? node.x) + (half > 0 && pxPerX > 0 ? half / pxPerX : 0);
+  }
+
+  /**
+   * Half-height in px of a collapsed-clade shape whose half-width is `half`.
+   * The equilateral triangle ('equilateral', apex to the left) is 2·half wide,
+   * so its vertical side is 4·half/√3; circles and squares are as tall as wide.
+   */
+  _collapsedShapeHalfHeight(half) {
+    return this._collapsedCladeShape === 'equilateral' ? half * 2 / Math.sqrt(3) : half;
+  }
+
+  /** Draw collapsed-clade shapes (clade triangle, circle, square or equilateral triangle) over the branches. */
   _drawCollapsedClades(yWorldMin, yWorldMax) {
     if (!this.nodes) return;
     const ctx      = this.ctx;
     const opacity  = this._collapsedCladeOpacity;
-    const tipHalo  = this.tipHaloSize;
+    const tipHalo  = this._collapsedCladeHaloSize ?? this.tipHaloSize;
+    const shape    = this._collapsedCladeShape ?? 'triangle';
 
     for (const node of this.nodes) {
       if (!node.isCollapsed) continue;
@@ -4681,11 +4746,12 @@ export class TreeRenderer {
       // Use the layout height stored on the node (= collapsedCladeHeightN option
       // passed to computeLayoutFromGraph) so the triangle exactly spans the rows.
       const halfN = node.collapsedTipCount / 2;
+      const half  = this._collapsedShapeHalf(node);   // 0 for triangles
 
-      // Cull: bottom of triangle above viewport or top below viewport
-      const bottomY = node.y + halfN;
-      const topY    = node.y - halfN;
-      if (bottomY < yWorldMin || topY > yWorldMax) continue;
+      // Cull: bottom of shape above viewport or top below viewport
+      const halfH      = this._collapsedShapeHalfHeight(half);
+      const halfWorldY = half > 0 ? halfH / this.scaleY : halfN;
+      if (node.y + halfWorldY < yWorldMin || node.y - halfWorldY > yWorldMax) continue;
 
       const apexSX  = this._wx(node.x);
       const apexSY  = this._wy(node.y);
@@ -4695,37 +4761,62 @@ export class TreeRenderer {
 
       const colour = node.collapsedColour ?? this.tipShapeColor;
 
-      // Build the triangle path once and reuse it for halo + fill + outline.
-      ctx.beginPath();
-      ctx.moveTo(apexSX, apexSY);
-      ctx.lineTo(baseSX, topSY);
-      ctx.lineTo(baseSX, botSY);
-      ctx.closePath();
+      // Adds the shape outline to the current path (no beginPath) so it can be
+      // reused for the halo clip, halo stroke, fill and outline.
+      const tracePath = () => {
+        if (shape === 'circle') {
+          ctx.moveTo(baseSX + half, apexSY);
+          ctx.arc(baseSX, apexSY, half, 0, Math.PI * 2);
+        } else if (shape === 'square') {
+          ctx.rect(baseSX - half, apexSY - half, half * 2, half * 2);
+        } else if (shape === 'equilateral') {
+          ctx.moveTo(baseSX - half, apexSY);
+          ctx.lineTo(baseSX + half, apexSY - halfH);
+          ctx.lineTo(baseSX + half, apexSY + halfH);
+        } else {
+          ctx.moveTo(apexSX, apexSY);
+          ctx.lineTo(baseSX, topSY);
+          ctx.lineTo(baseSX, botSY);
+        }
+        ctx.closePath();
+      };
 
-      // Halo: bg-coloured stroke clipped to the exterior of the triangle so
-      // it only appears outside the edge and never bleeds through a translucent fill.
-      if (tipHalo > 0) {
+      // Circle / square: a branch-style line from the clade's root node to the
+      // shape, which is centred at the x of the clade's most divergent tip.
+      if (half > 0 && baseSX - half > apexSX) {
         ctx.save();
-        // Clip region = full canvas rect XOR triangle interior (even-odd rule).
-        // This restricts all subsequent drawing to the area outside the triangle.
-        ctx.beginPath();
-        ctx.rect(0, 0, ctx.canvas.width, ctx.canvas.height);
-        ctx.moveTo(apexSX, apexSY);
-        ctx.lineTo(baseSX, topSY);
-        ctx.lineTo(baseSX, botSY);
-        ctx.closePath();
-        ctx.clip('evenodd');
-
-        ctx.strokeStyle = this.tipShapeBgColor;
-        ctx.lineWidth   = tipHalo * 2;
+        ctx.strokeStyle = this.branchColor;
+        ctx.lineWidth   = this.branchWidth;
+        ctx.lineCap     = 'butt';
         ctx.beginPath();
         ctx.moveTo(apexSX, apexSY);
-        ctx.lineTo(baseSX, topSY);
-        ctx.lineTo(baseSX, botSY);
-        ctx.closePath();
+        ctx.lineTo(baseSX - half, apexSY);
         ctx.stroke();
         ctx.restore();
       }
+
+      // Halo: bg-coloured stroke clipped to the exterior of the shape so
+      // it only appears outside the edge and never bleeds through a translucent fill.
+      if (tipHalo > 0) {
+        ctx.save();
+        // Clip region = full canvas rect XOR shape interior (even-odd rule).
+        // This restricts all subsequent drawing to the area outside the shape.
+        ctx.beginPath();
+        ctx.rect(0, 0, ctx.canvas.width, ctx.canvas.height);
+        tracePath();
+        ctx.clip('evenodd');
+
+        ctx.strokeStyle = this._collapsedCladeBgColor || this.tipShapeBgColor;
+        ctx.lineWidth   = tipHalo * 2;
+        ctx.beginPath();
+        tracePath();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Build the shape path once and reuse it for fill + outline.
+      ctx.beginPath();
+      tracePath();
 
       ctx.globalAlpha = opacity;
       ctx.fillStyle   = colour;
@@ -4766,9 +4857,14 @@ export class TreeRenderer {
     // Halos are drawn before fills so halo rings sit visually behind all fills.
     const wx = x => this._wx(x);
     const wy = y => this._wy(y);
-    this._nodeCircleRenderer.drawHalos(ctx, this._vInner, wx, wy);
+    // A collapsed clade drawn as a circle / square / triangle shows no node shape
+    // at its root: the branch line simply runs on to the shape.
+    const _vNodeShapes = (this._collapsedCladeShape ?? 'triangle') === 'triangle'
+      ? this._vInner
+      : this._vInner.filter(n => !n.isCollapsed);
+    this._nodeCircleRenderer.drawHalos(ctx, _vNodeShapes, wx, wy);
     this._tipCircleRenderer.drawHalos(ctx, this._vTips, wx, wy);
-    this._nodeCircleRenderer.drawFills(ctx, this._vInner, wx, wy);
+    this._nodeCircleRenderer.drawFills(ctx, _vNodeShapes, wx, wy);
     this._tipCircleRenderer.drawFills(ctx, this._vTips, wx, wy);
 
     // Shape / label variables – hoisted before the labels pass so shapes can
@@ -4837,9 +4933,7 @@ export class TreeRenderer {
           if (!node.isTip) continue;
           // Full-height collapsed clades WITHOUT a Name annotation: draw per-tip connectors
           // (one per virtual tip row, matching the individual tip labels drawn below).
-          if (node.isCollapsed && node.collapsedTipNames &&
-              Math.round(node.collapsedTipCount) >= node.collapsedRealTips &&
-              !(node.annotations?.['Name']?.trim())) {
+          if (node.isCollapsed && this._collapsedShowsTipLabels(node)) {
             const _halfN = node.collapsedTipCount / 2;
             if (node.y + _halfN < yWorldMin || node.y - _halfN > yWorldMax) continue;
             const N    = node.collapsedRealTips;
@@ -4951,14 +5045,15 @@ export class TreeRenderer {
           const _nodeName = node.annotations?.['Name'];
           const _hasName  = _nodeName && _nodeName.trim();
           // Full-height without Name already handled by per-tip connectors.
-          if (!_hasName && node.collapsedTipNames && Math.round(node.collapsedTipCount) >= node.collapsedRealTips) continue;
+          if (this._collapsedShowsTipLabels(node)) continue;
           const _halfN = node.collapsedTipCount / 2;
           if (node.y + _halfN < yWorldMin || node.y - _halfN > yWorldMax) continue;
-          const _pixelHeight = node.collapsedTipCount * this.scaleY;
+          const _shapeHalf   = this._collapsedShapeHalf(node);
+          const _pixelHeight = Math.max(node.collapsedTipCount * this.scaleY, _shapeHalf * 2);
           if (_pixelHeight < _cladeFontSize) continue;  // label won't show; skip connector
           const _labelY  = Math.max(node.y - _halfN, Math.min(node.y + _halfN,
                              Math.max(yWorldMin, Math.min(yWorldMax, node.y))));
-          const tipEdgeX = this._wx(node.collapsedMaxX);
+          const tipEdgeX = this._wx(node.collapsedMaxX) + _shapeHalf;
           const lineEndX = alignLabelX + (_shOffset > 0 ? _shML : 0);
           if (lineEndX - tipEdgeX < 8) continue;
           ctx.moveTo(tipEdgeX, this._wy(_labelY));
@@ -4977,7 +5072,7 @@ export class TreeRenderer {
         const _nodeName = node.annotations?.['Name'];
         const _hasName  = _nodeName && _nodeName.trim();
         // At full height with no Name: render individual tip labels (same typeface as tip labels).
-        if (!_hasName && node.collapsedTipNames && Math.round(node.collapsedTipCount) >= node.collapsedRealTips) {
+        if (this._collapsedShowsTipLabels(node)) {
           const N    = node.collapsedRealTips;
           const topY = node.y - (N - 1) / 2;
           const _bX  = alignLabelX ?? (this._wx(node.collapsedMaxX));
@@ -5004,12 +5099,13 @@ export class TreeRenderer {
           }
         } else {
           // Name or count label — independent clade font size, theme fontFamily.
-          const _pixelHeight = node.collapsedTipCount * this.scaleY;
+          const _shapeHalf   = this._collapsedShapeHalf(node);
+          const _pixelHeight = Math.max(node.collapsedTipCount * this.scaleY, _shapeHalf * 2);
           if (_pixelHeight < _cladeFontSize) continue;
           const _labelY = Math.max(node.y - _halfN,
                             Math.min(node.y + _halfN,
                               Math.max(yWorldMin, Math.min(yWorldMax, node.y))));
-          const _bX  = alignLabelX ?? (this._wx(node.collapsedMaxX));
+          const _bX  = alignLabelX ?? (this._wx(node.collapsedMaxX) + _shapeHalf);
           const label = _hasName ? _nodeName.trim() : `${node.collapsedRealTips} tips`;
           ctx.font = this._font(_cladeFontSize, this._collapsedCladeTypefaceKey, this._collapsedCladeTypefaceStyle);
           if (dim) {
@@ -5177,7 +5273,7 @@ export class TreeRenderer {
         ctx.globalAlpha = 1;
 
         // Re-draw original node shape (above ring, below filled disk)
-        if (nodeR > 0) {
+        if (nodeR > 0 && this._collapsedShapeHalf(mn) === 0) {
           ctx.beginPath();
           ctx.arc(mnx, mny, nodeR, 0, Math.PI * 2);
           ctx.fillStyle = this.nodeShapeColor;
@@ -5340,9 +5436,11 @@ export class TreeRenderer {
     const ids = [...tipIds];
 
     // Build the ancestor chain for a node (the node itself first, root last).
+    // A tip hidden inside a collapsed clade resolves to that clade's node.
+    const owners = this._hiddenTipOwners();
     const getChain = (id) => {
       const path = [];
-      let cur = this.nodeMap.get(id);
+      let cur = this.nodeMap.get(id) ?? this.nodeMap.get(owners.get(id));
       while (cur) {
         path.push(cur.id);
         cur = cur.parentId ? this.nodeMap.get(cur.parentId) : null;
@@ -5356,7 +5454,7 @@ export class TreeRenderer {
 
     for (let i = 1; i < ids.length; i++) {
       // Walk up from ids[i] until we reach a node already in the chain.
-      let cur = this.nodeMap.get(ids[i]);
+      let cur = this.nodeMap.get(ids[i]) ?? this.nodeMap.get(owners.get(ids[i]));
       while (cur && !chainSet.has(cur.id)) {
         cur = cur.parentId ? this.nodeMap.get(cur.parentId) : null;
       }
@@ -5369,14 +5467,81 @@ export class TreeRenderer {
     }
 
     // chain[0] is the deepest common ancestor = MRCA.
-    return chain[0];
+    return chain[0] ?? null;
   }
 
   /** Recompute and cache the MRCA node id based on the current selection. */
   _updateMRCA() {
-    this._mrcaNodeId = this._selectedTipIds.size >= 2
-      ? this._computeMRCA(this._selectedTipIds)
-      : null;
+    const sel = this._selectedTipIds;
+    if (sel.size >= 2) {
+      this._mrcaNodeId = this._computeMRCA(sel);
+    } else if (sel.size === 1) {
+      // A single tip hidden inside a collapsed clade selects that clade's node.
+      const id = sel.values().next().value;
+      this._mrcaNodeId = this.nodeMap?.has(id) ? null : (this._hiddenTipOwners().get(id) ?? null);
+    } else {
+      this._mrcaNodeId = null;
+    }
+  }
+
+  /**
+   * Map<hidden tip id, collapsed clade node id> for every tip hidden inside a
+   * collapsed clade of the current layout.  Cached per layout.
+   */
+  _hiddenTipOwners() {
+    if (this._hiddenTipOwnersNodes !== this.nodes || !this._hiddenTipOwnersMap) {
+      const m = new Map();
+      for (const n of this.nodes || []) {
+        if (!n.isCollapsed || !n.collapsedTipNames) continue;
+        for (const t of n.collapsedTipNames) m.set(t.id, n.id);
+      }
+      this._hiddenTipOwnersMap   = m;
+      this._hiddenTipOwnersNodes = this.nodes;
+    }
+    return this._hiddenTipOwnersMap;
+  }
+
+  /** Ids of the tips hidden inside a collapsed clade node (the node's own id if none are recorded). */
+  _collapsedTipIds(node) {
+    const ids = (node?.collapsedTipNames ?? []).map(t => t.id);
+    return ids.length ? ids : [node.id];
+  }
+
+  /**
+   * Id of the collapsed clade that contains the whole current selection (i.e. the
+   * selection's MRCA is a collapsed clade node), or null.
+   */
+  selectedCollapsedCladeId() {
+    const n = this._mrcaNodeId ? this.nodeMap?.get(this._mrcaNodeId) : null;
+    return n?.isCollapsed ? n.id : null;
+  }
+
+  /** Replace any collapsed clade node ids in `ids` with the ids of the tips hidden inside them. */
+  expandCollapsedIds(ids) {
+    const out = new Set();
+    for (const id of ids) {
+      const n = this.nodeMap?.get(id);
+      if (n?.isCollapsed) for (const tid of this._collapsedTipIds(n)) out.add(tid);
+      else out.add(id);
+    }
+    return out;
+  }
+
+  /**
+   * The selection in terms of layout rows: selected visible tips, plus each
+   * collapsed clade node whose hidden tips are all selected.
+   */
+  rowLevelSelection() {
+    const sel = this._selectedTipIds;
+    const out = new Set();
+    if (!this.nodeMap) return out;
+    for (const id of sel) if (this.nodeMap.has(id)) out.add(id);
+    if (out.size < sel.size) {
+      for (const n of this.nodes || []) {
+        if (n.isCollapsed && this._collapsedTipIds(n).every(id => sel.has(id))) out.add(n.id);
+      }
+    }
+    return out;
   }
 
   /** Collect all descendant tip ids of the node with the given id.
@@ -5431,6 +5596,20 @@ export class TreeRenderer {
       const baseSX = this._wx(node.collapsedMaxX);
       const topSY  = this._wy(node.y - halfN);
       const botSY  = this._wy(node.y + halfN);
+      // Circle / square: hit the shape itself or its connecting line.
+      const half = this._collapsedShapeHalf(node);
+      if (half > 0) {
+        const dx = mx - baseSX, dy = my - apexSY;
+        const shape = this._collapsedCladeShape;
+        const inShape = shape === 'circle'
+          ? dx * dx + dy * dy <= half * half
+          : shape === 'equilateral'
+            // apex at dx = -half, vertical side at dx = +half
+            ? Math.abs(dx) <= half && Math.abs(dy) <= this._collapsedShapeHalfHeight(half) * (dx + half) / (2 * half)
+            : Math.abs(dx) <= half && Math.abs(dy) <= half;
+        if (inShape || (mx >= apexSX && mx <= baseSX && Math.abs(dy) <= 4)) return node;
+        continue;
+      }
       // Bounding-box cull first
       if (mx < apexSX || mx > baseSX) continue;
       if (my < topSY  || my > botSY) continue;
@@ -5683,7 +5862,7 @@ export class TreeRenderer {
 
       if (!node) {
         if (!additive) this._selectedTipIds.clear();
-      } else if (node.isTip) {
+      } else if (node.isTip && !node.isCollapsed) {
         if (additive) {
           // toggle this tip
           if (this._selectedTipIds.has(node.id)) this._selectedTipIds.delete(node.id);
@@ -5693,8 +5872,10 @@ export class TreeRenderer {
           this._selectedTipIds.add(node.id);
         }
       } else {
-        // Internal node – operate on all descendant tips
-        const descIds     = this._getDescendantTipIds(node.id);
+        // Internal node – operate on all descendant tips.
+        // Collapsed clade – operate on all the tips hidden inside it, so the
+        // clade's own node becomes the selection's MRCA.
+        const descIds     = node.isCollapsed ? this._collapsedTipIds(node) : this._getDescendantTipIds(node.id);
         const allSelected = descIds.length > 0 && descIds.every(id => this._selectedTipIds.has(id));
         if (additive) {
           if (allSelected) descIds.forEach(id => this._selectedTipIds.delete(id));

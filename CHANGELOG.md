@@ -1,5 +1,13 @@
 # Change Log
 
+## Unreleased
+
+### Features
+
+- Collapsed clades can be drawn as a circle, a square or an equilateral triangle as well as the existing clade triangle (**Shape** in the Collapsed Clades section). The shape is centred at the position of the clade's most divergent tip and sized by its number of tips: **Max size** sets the width for the largest collapsed clade and **Size by** makes either the area or the radius proportional to the tip count. No node shape is drawn at the root of a clade collapsed to one of these shapes. SVG export matches.
+- Collapsed clade shapes have their own **Halo** width and **Halo col.** colour controls, saved with the theme like the tip and node shape halos; previously they followed the tip shape halo. The halo is now included in SVG export.
+- Clicking a collapsed clade selects all the tips hidden inside it, so the clade's node becomes the selected (MRCA) node: the selection count shows the number of tips, the tips are selected in the root-to-tip plot, and node commands such as Highlight apply to the clade. Cmd/Ctrl-click adds or removes its tips from the selection.
+
 ## v1.3.3
 
 ### Features

@@ -478,6 +478,19 @@ async function _initCore(root = document) {
   const nodeBarsControlsEl  = $('node-bars-controls');
   const nodeBarsUnavailEl   = $('node-bars-unavail');
   const collapsedOpacitySlider = $('collapsed-opacity-slider');
+  const collapsedCladeShapeEl        = $('collapsed-clade-shape');
+  const collapsedCladeSizeByEl       = $('collapsed-clade-size-by');
+  const collapsedCladeMaxSizeSlider  = $('collapsed-clade-max-size-slider');
+  const collapsedCladeHaloSlider     = $('collapsed-clade-halo-slider');
+  const collapsedCladeBgEl           = $('collapsed-clade-bg-color');
+  /** Size by / Max size only apply to circle and square collapsed-clade shapes. */
+  function _syncCollapsedShapeRows() {
+    const show = (collapsedCladeShapeEl?.value || 'triangle') !== 'triangle';
+    for (const id of ['collapsed-clade-size-by-row', 'collapsed-clade-max-size-row']) {
+      const row = $(id);
+      if (row) row.style.display = show ? '' : 'none';
+    }
+  }
   const collapsedStrokeWidthSlider = $('collapsed-stroke-width-slider');
   const collapsedStrokeOpacitySlider = $('collapsed-stroke-opacity-slider');
   const collapsedHeightNSlider = $('collapsed-height-n-slider');
@@ -1209,6 +1222,11 @@ async function _initCore(root = document) {
       nodeBarsLine:             nodeBarsLineEl.value,
       nodeBarsRange:          nodeBarsRangeEl.value,
       collapsedCladeOpacity:  collapsedOpacitySlider.value,
+      collapsedCladeShape:    collapsedCladeShapeEl?.value || 'triangle',
+      collapsedCladeSizeBy:   collapsedCladeSizeByEl?.value || 'area',
+      collapsedCladeMaxSize:  collapsedCladeMaxSizeSlider?.value || '30',
+      collapsedCladeHaloSize: collapsedCladeHaloSlider?.value ?? '1',
+      collapsedCladeBgColor:  collapsedCladeBgEl?.value,
       collapsedCladeStrokeWidth: collapsedStrokeWidthSlider.value,
       collapsedCladeStrokeOpacity: collapsedStrokeOpacitySlider.value,
       collapsedCladeHeightN:  collapsedHeightNSlider.value,
@@ -1722,6 +1740,18 @@ async function _initCore(root = document) {
     }
     if (s.nodeBarsLine) nodeBarsLineEl.value = s.nodeBarsLine;
     if (s.nodeBarsRange)  nodeBarsRangeEl.value  = s.nodeBarsRange;
+    if (collapsedCladeShapeEl && s.collapsedCladeShape) collapsedCladeShapeEl.value = s.collapsedCladeShape;
+    if (collapsedCladeSizeByEl && s.collapsedCladeSizeBy) collapsedCladeSizeByEl.value = s.collapsedCladeSizeBy;
+    if (collapsedCladeMaxSizeSlider && s.collapsedCladeMaxSize != null) {
+      collapsedCladeMaxSizeSlider.value = s.collapsedCladeMaxSize;
+      $('collapsed-clade-max-size-value').textContent = s.collapsedCladeMaxSize;
+    }
+    if (collapsedCladeHaloSlider && s.collapsedCladeHaloSize != null) {
+      collapsedCladeHaloSlider.value = s.collapsedCladeHaloSize;
+      $('collapsed-clade-halo-value').textContent = s.collapsedCladeHaloSize;
+    }
+    if (collapsedCladeBgEl && s.collapsedCladeBgColor) collapsedCladeBgEl.value = s.collapsedCladeBgColor;
+    _syncCollapsedShapeRows();
     if (s.collapsedCladeOpacity != null) {
       collapsedOpacitySlider.value = s.collapsedCladeOpacity;
       $('collapsed-opacity-value').textContent = s.collapsedCladeOpacity;
@@ -2234,6 +2264,11 @@ async function _initCore(root = document) {
       nodeBarsLine: nodeBarsLineEl.value,
       nodeBarsRange:  nodeBarsRangeEl.value  === 'on',
       collapsedCladeOpacity:  parseFloat(collapsedOpacitySlider.value),
+      collapsedCladeShape:    collapsedCladeShapeEl?.value || 'triangle',
+      collapsedCladeSizeBy:   collapsedCladeSizeByEl?.value || 'area',
+      collapsedCladeMaxSize:  parseInt(collapsedCladeMaxSizeSlider?.value ?? '30') || 30,
+      collapsedCladeHaloSize: parseInt(collapsedCladeHaloSlider?.value ?? '1') || 0,
+      collapsedCladeBgColor:  collapsedCladeBgEl?.value || null,
       collapsedCladeStrokeWidth: parseFloat(collapsedStrokeWidthSlider.value),
       collapsedCladeStrokeOpacity: parseFloat(collapsedStrokeOpacitySlider.value),
       collapsedCladeHeightN:  parseInt(collapsedHeightNSlider.value),
@@ -2518,6 +2553,8 @@ async function _initCore(root = document) {
     if (cladeHighlightFillOpacitySlider)  { cladeHighlightFillOpacitySlider.value  = t.cladeHighlightFillOpacity;  $('clade-highlight-fill-opacity-value')  && ($('clade-highlight-fill-opacity-value').textContent  = t.cladeHighlightFillOpacity);  }
     if (cladeHighlightStrokeOpacitySlider){ cladeHighlightStrokeOpacitySlider.value = t.cladeHighlightStrokeOpacity; $('clade-highlight-stroke-opacity-value') && ($('clade-highlight-stroke-opacity-value').textContent = t.cladeHighlightStrokeOpacity); }
     // Collapsed clades appearance
+    if (collapsedCladeHaloSlider && t.collapsedCladeHaloSize != null) { collapsedCladeHaloSlider.value = t.collapsedCladeHaloSize; $('collapsed-clade-halo-value').textContent = t.collapsedCladeHaloSize; }
+    if (collapsedCladeBgEl) collapsedCladeBgEl.value = t.collapsedCladeBgColor || t.tipShapeBgColor || collapsedCladeBgEl.value;
     collapsedCladeFontSizeSlider.value  = t.collapsedCladeFontSize;  $('collapsed-clade-font-size-value').textContent = t.collapsedCladeFontSize;
     if (collapsedStrokeWidthSlider && t.collapsedCladeStrokeWidth != null)   { collapsedStrokeWidthSlider.value   = t.collapsedCladeStrokeWidth;   $('collapsed-stroke-width-value')   && ($('collapsed-stroke-width-value').textContent   = t.collapsedCladeStrokeWidth);   }
     if (collapsedStrokeOpacitySlider && t.collapsedCladeStrokeOpacity != null){ collapsedStrokeOpacitySlider.value = t.collapsedCladeStrokeOpacity; $('collapsed-stroke-opacity-value') && ($('collapsed-stroke-opacity-value').textContent = t.collapsedCladeStrokeOpacity); }
@@ -2839,6 +2876,11 @@ async function _initCore(root = document) {
   }
   if (_saved.nodeShapeColor)       nodeShapeColorEl.value   = _saved.nodeShapeColor;
   if (_saved.nodeShapeBgColor)     nodeShapeBgEl.value      = _saved.nodeShapeBgColor;
+  if (_saved.collapsedCladeHaloSize != null && collapsedCladeHaloSlider) {
+    collapsedCladeHaloSlider.value = _saved.collapsedCladeHaloSize;
+    $('collapsed-clade-halo-value').textContent = _saved.collapsedCladeHaloSize;
+  }
+  if (_saved.collapsedCladeBgColor && collapsedCladeBgEl) collapsedCladeBgEl.value = _saved.collapsedCladeBgColor;
   if (_saved.axisColor)            axisColorEl.value        = _saved.axisColor;
   if (_saved.axisTypefaceKey)       axisTypefaceEl.value   = _saved.axisTypefaceKey;
   { _populateStyleSelect(axisTypefaceEl?.value || fontFamilyEl.value, axisTypefaceStyleEl, _saved.axisTypefaceStyle, true); }
@@ -3844,7 +3886,8 @@ async function _initCore(root = document) {
       saveSettings();
     },
     onRowSelect: (selectedIds) => {
-      renderer._selectedTipIds = new Set(selectedIds);
+      // A collapsed clade's row stands for all the tips hidden inside it.
+      renderer._selectedTipIds = renderer.expandCollapsedIds(selectedIds);
       renderer._updateMRCA();
       renderer._notifyStats();
       if (renderer._onNodeSelectChange) renderer._onNodeSelectChange(renderer._selectedTipIds.size > 0);
@@ -5834,7 +5877,8 @@ async function _initCore(root = document) {
     function canHide() {
       if (!graph) return false;
       // Multi-tip prune: hide each tip individually and contract degree-2 ancestors.
-      if (renderer._selectedTipIds.size > 1) {
+      // (A selected collapsed clade is hidden as a single node, below.)
+      if (renderer._selectedTipIds.size > 1 && !renderer.selectedCollapsedCladeId()) {
         if (!renderer.nodes) return false;
         const sel = renderer._selectedTipIds;
         // At least one selected tip must not already be hidden.
@@ -5990,7 +6034,7 @@ async function _initCore(root = document) {
         _updateStatusSelect(hasSelection ? renderer._selectedTipIds.size : 0);
       }
       // Keep the data table in sync with the canvas selection
-      dataTableRenderer.syncSelection(renderer._selectedTipIds);
+      dataTableRenderer.syncSelection(renderer.rowLevelSelection());
       rttChart?.notifySelectionChange?.();
       _syncLegendSelection();
       _emitSelectionChanged();
@@ -6100,7 +6144,7 @@ async function _initCore(root = document) {
       const prevTargetScaleY  = renderer._targetScaleY;
       const prevTargetOffsetY = renderer._targetOffsetY;
 
-      if (renderer._selectedTipIds.size > 1) {
+      if (renderer._selectedTipIds.size > 1 && !renderer.selectedCollapsedCladeId()) {
         // Multi-tip prune using ancestor remaining-count map.
         //
         // Phase 1 – walk up from each selected tip building a map of how many
@@ -7216,7 +7260,9 @@ async function _initCore(root = document) {
     function _applyUserColour(colour) {
       if (!graph || renderer._selectedTipIds.size === 0) return;
       let paintedCollapsedClade = false;
-      for (const id of renderer._selectedTipIds) {
+      // A selected collapsed clade is painted as one node, not tip by tip.
+      const _ccId = renderer.selectedCollapsedCladeId();
+      for (const id of (_ccId ? [_ccId] : renderer._selectedTipIds)) {
         const idx = graph.origIdToIdx.get(id);
         if (idx !== undefined) graph.nodes[idx].annotations['user_colour'] = colour;
         // If this node is a collapsed clade root, update its stored colour too.
@@ -7270,8 +7316,9 @@ async function _initCore(root = document) {
       };
 
       if (hasSelection) {
-        // Clear only selected tips.
-        for (const id of renderer._selectedTipIds) clearNodeId(id);
+        // Clear only selected tips (a selected collapsed clade is cleared as one node).
+        const _ccId = renderer.selectedCollapsedCladeId();
+        for (const id of (_ccId ? [_ccId] : renderer._selectedTipIds)) clearNodeId(id);
       } else if (subtreeRootId) {
         // Subtree view — walk layout tree from the subtree root.
         const stack = [subtreeRootId];
@@ -8893,6 +8940,34 @@ async function _initCore(root = document) {
   optionsController.on('node-bars-median', applyNodeBars);
   optionsController.on('node-bars-range', applyNodeBars);
 
+  optionsController.on('collapsed-clade-shape', () => {
+    _syncCollapsedShapeRows();
+    if (renderer) { renderer.setSettings(_buildRendererSettings()); renderer._dirty = true; }
+    saveSettings();
+  });
+  optionsController.on('collapsed-clade-size-by', () => {
+    if (renderer) { renderer.setSettings(_buildRendererSettings()); renderer._dirty = true; }
+    saveSettings();
+  });
+  optionsController.on('collapsed-clade-max-size-slider', ({ type }) => {
+    if (type !== 'input') return;
+    $('collapsed-clade-max-size-value').textContent = collapsedCladeMaxSizeSlider.value;
+    if (renderer) { renderer.setSettings(_buildRendererSettings()); renderer._dirty = true; }
+    saveSettings();
+  });
+  optionsController.on('collapsed-clade-halo-slider', ({ type }) => {
+    if (type !== 'input') return;
+    _markCustomTheme();
+    $('collapsed-clade-halo-value').textContent = collapsedCladeHaloSlider.value;
+    if (renderer) { renderer.setSettings(_buildRendererSettings()); renderer._dirty = true; }
+    saveSettings();
+  });
+  optionsController.on('collapsed-clade-bg-color', ({ type }) => {
+    if (type !== 'input') return;
+    _markCustomTheme();
+    if (renderer) { renderer.setSettings(_buildRendererSettings()); renderer._dirty = true; }
+    saveSettings();
+  });
   optionsController.on('collapsed-opacity-slider', ({ type }) => {
     if (type !== 'input') return;
     $('collapsed-opacity-value').textContent = collapsedOpacitySlider.value;

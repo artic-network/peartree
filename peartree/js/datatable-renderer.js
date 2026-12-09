@@ -117,7 +117,7 @@ export function createDataTableRenderer({
     }
     const r = getRenderer();
     if (r?.nodes) _tips = r.nodes.filter(n => n.isTip).sort((a, b) => a.y - b.y);
-    if (r?._selectedTipIds) _selectedIds = new Set(r._selectedTipIds);
+    if (r?._selectedTipIds) _selectedIds = new Set(r.rowLevelSelection?.() ?? r._selectedTipIds);
     _expandedSig = '';       // force rebuild of expanded rows
     _buildExpandedRows();
     _clearRows();

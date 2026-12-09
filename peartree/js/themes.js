@@ -48,6 +48,8 @@ export const DEFAULT_THEME = {
     "nodeShapeColor": "#4b4b49",
     "nodeShapeHaloSize": "1",
     "nodeShapeBgColor": "#ebe8e2",
+    "collapsedCladeHaloSize": "1",
+    "collapsedCladeBgColor": "#4b4b49",
 
     // Branch Shapes
     "branchShapeColor": "#aaaaaa",
@@ -181,6 +183,8 @@ export const THEMES = {
         nodeShapeColor: '#E06961',
         nodeShapeHaloSize: '1',
         nodeShapeBgColor: '#02292e',
+        collapsedCladeHaloSize: '1',
+        collapsedCladeBgColor: '#02292e',
 
         // Node Bars
         nodeBarsColor: '#E06961',
@@ -231,6 +235,8 @@ export const THEMES = {
         nodeShapeColor: '#3B6F84',
         nodeShapeHaloSize: '1',
         nodeShapeBgColor: '#02292e',
+        collapsedCladeHaloSize: '1',
+        collapsedCladeBgColor: '#02292e',
 
         // Node Bars
         nodeBarsColor: '#CBB944',
@@ -279,6 +285,8 @@ export const THEMES = {
         nodeShapeColor: '#88B2BA',
         nodeShapeHaloSize: '1',
         nodeShapeBgColor: '#D8D4D3',
+        collapsedCladeHaloSize: '1',
+        collapsedCladeBgColor: '#D8D4D3',
 
         // Node Bars
         nodeBarsColor: '#88B2BA',
@@ -332,6 +340,8 @@ export const THEMES = {
         nodeShapeColor: '#7dbfcc',
         nodeShapeHaloSize: '1',
         nodeShapeBgColor: '#1e2d3a',
+        collapsedCladeHaloSize: '1',
+        collapsedCladeBgColor: '#1e2d3a',
 
         // Node Bars
         nodeBarsColor: '#7dbfcc',
@@ -374,6 +384,8 @@ export const THEMES = {
         nodeShapeColor: '#70939A',
         nodeShapeHaloSize: '1',
         nodeShapeBgColor: '#302E2E',
+        collapsedCladeHaloSize: '1',
+        collapsedCladeBgColor: '#302E2E',
 
         // Node Bars
         nodeBarsColor: '#70939A',
@@ -417,6 +429,8 @@ export const THEMES = {
         nodeShapeColor: '#090A05',
         nodeShapeHaloSize: '1',
         nodeShapeBgColor: '#FBFFFE',
+        collapsedCladeHaloSize: '1',
+        collapsedCladeBgColor: '#FBFFFE',
 
         // Node Bars
         nodeBarsColor: '#303B90',
@@ -460,6 +474,8 @@ export const THEMES = {
         nodeShapeColor: '#924034',
         nodeShapeHaloSize: '1',
         nodeShapeBgColor: '#4a4b2a',
+        collapsedCladeHaloSize: '1',
+        collapsedCladeBgColor: '#4a4b2a',
 
         // Node Bars
         nodeBarsColor: '#6b7442',
