@@ -48,7 +48,6 @@
       globalName:  'PearTree',
       stylesheets: [
         'css/peartree.css',
-        'css/peartree-embed.css',
       ],
     }),
   };

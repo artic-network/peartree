@@ -61,7 +61,7 @@ Canonical reference for settings keys accepted in the `settings` object (URL `se
 | `collapsedCladeTypefaceStyle` | string | `n/a` |
 | `dataTableOpen` | true \| false | `false` |
 | `dataTablePinned` | true \| false | `false` |
-| `defaultTheme` | Built-in or user theme name | `Artic` |
+| `defaultTheme` | Built-in or user theme name | `ARTIC` |
 | `elbowRadius` | number or numeric string | `2` |
 | `tipLabelFontSize` | number (6..48, step 1) | `11` |
 | `introAnimation` | 'x-then-y' \| 'y-then-x' \| 'simultaneous' \| 'from-bottom' \| 'from-top' \| 'none' | `x-then-y` |
@@ -159,7 +159,7 @@ Canonical reference for settings keys accepted in the `settings` object (URL `se
 | `selectedNodeStrokeColor` | CSS colour string | `#5c0700` |
 | `selectedNodeStrokeOpacity` | number or numeric string (typically 0..1) | `0.5` |
 | `selectedNodeStrokeWidth` | number or numeric string | `0.5` |
-| `selectedTheme` | Built-in or user theme name | `Artic` |
+| `selectedTheme` | Built-in or user theme name | `ARTIC` |
 | `selectedTipFillColor` | CSS colour string | `#004d65` |
 | `selectedTipFillOpacity` | number or numeric string (typically 0..1) | `0.5` |
 | `selectedTipGrowthFactor` | number or numeric string | `1` |

@@ -14,7 +14,6 @@ PearTree can be embedded directly inside any HTML page using a single JavaScript
   <link rel="stylesheet" href="peartree/css/bootstrap.min-artic.css" />
   <link rel="stylesheet" href="peartree/vendor/bootstrap-icons/bootstrap-icons.css" />
   <link rel="stylesheet" href="peartree/css/peartree.css" />
-  <link rel="stylesheet" href="peartree/css/peartree-embed.css" />
 </head>
 <body>
 
@@ -411,7 +410,7 @@ PearTreeEmbed.embed({
     rttMinorLabelFormat:       'off',
 
     // ── Theme ───────────────────────────────────────────────────────────────
-    theme:                     'Artic',   // built-in theme name (used as a preset baseline)
+    theme:                     'ARTIC',   // built-in theme name (used as a preset baseline)
   },
 });
 ```
@@ -439,7 +438,7 @@ Both `embed()` and `embedFrame()` return a **controller object** that lets you i
 | `fitToWindow()` | Fit the entire tree to the visible canvas. |
 | `fitLabels()` | Fit the view so that all tip labels are visible. |
 | `applySettings(settings)` | Apply a partial settings object (same keys as the `settings` option). Only the supplied keys are changed. |
-| `applyTheme(name)` | Apply a named built-in theme, e.g. `'Artic'`, `'BEAST'`, or `'Minimal'`. |
+| `applyTheme(name)` | Apply a named built-in theme, e.g. `'ARTIC'`, `'BEAST'`, or `'Monochrome'`. |
 | `getSettings()` | Return a snapshot of the current settings as a plain object. |
 | `setPanelVisible(panel, visible)` | Show or hide a panel at runtime. `panel` is `'rtt'`, `'dataTable'`, or `'palette'`; `visible` is a boolean. |
 
@@ -525,7 +524,6 @@ Controllers returned by `embedFrame()` expose the same methods (messages are for
   <link rel="stylesheet" href="peartree/css/bootstrap.min-artic.css" />
   <link rel="stylesheet" href="peartree/vendor/bootstrap-icons/bootstrap-icons.css" />
   <link rel="stylesheet" href="peartree/css/peartree.css" />
-  <link rel="stylesheet" href="peartree/css/peartree-embed.css" />
 
   <style>
     body { font-family: system-ui, sans-serif; max-width: 960px; margin: 2rem auto; }
