@@ -234,18 +234,14 @@ export function compositeViewPng(ctx, targetW, targetH, fullTree = false, transp
       0, Math.round(ttH_eff * sy),
       Math.round(ttW * sx), Math.round(axH * sy));
   }
+  // Transparent export: repaint the legend canvases without their background
+  // for the copy, then restore them once all have been composited.
+  const _legendR = transparent ? renderer._legendRenderer : null;
+  _legendR?.setBgColor(renderer.bgColor, true);
   if (lrVisible) {
-    if (transparent) {
-      renderer._skipBg = true;
-      renderer._drawLegend();
-      renderer._skipBg = false;
-    }
     oCtx.drawImage(legendRightCanvas,
       Math.round(ttW * sx), 0,
       Math.round(lrW * sx), Math.round(ttH_eff * sy));
-    if (transparent) {
-      renderer._drawLegend();
-    }
   }
   if (lr2Visible && legend2RightCanvas) {
     oCtx.drawImage(legend2RightCanvas,
@@ -262,6 +258,7 @@ export function compositeViewPng(ctx, targetW, targetH, fullTree = false, transp
       Math.round((ttW + lrW + lr2W + lr3W) * sx), 0,
       Math.round(lr4W * sx), Math.round(ttH_eff * sy));
   }
+  _legendR?.setBgColor(renderer.bgColor, false);
   return oc;
 }
 
@@ -623,7 +620,7 @@ export function buildGraphicSVG(ctx, fullTree = false, transparent = false) {
     const chTipR    = Math.max(renderer.tipRadius ?? 3.5, 0);
     const chOutR    = chTipR + (renderer.tipHaloSize ?? 1);
     const chLblSp   = renderer.tipLabelSpacing ?? 3;
-    const chShpW    = renderer._totalLabelShapeWidth?.() ?? 0;
+    const chShpW    = renderer._tipLabelShapesWidth();
 
     const _chRightX = (tipXmax, tipNodes) => {
       const tipSX = toSX(tipXmax);

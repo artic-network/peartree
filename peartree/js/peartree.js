@@ -3235,6 +3235,7 @@ async function _initCore(root = document) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
   const renderer = new TreeRenderer(canvas, _buildRendererSettings());
+  renderer.layoutOptionsProvider = _layoutOptions;   // one source of layout options
   const _canvasContainer = canvas.parentElement;
   let _resizeRafId = 0;
   const _requestRendererResize = () => {
@@ -10093,7 +10094,7 @@ async function _initCore(root = document) {
      * Same effect as the user selecting a theme from the theme drop-down.
      * @param {string} name  e.g. 'Artic', 'Dark', 'Custom'
      */
-    applyTheme: (name) => _applyTheme(name),
+    applyTheme: (name) => applyTheme(name),
 
     /**
      * Programmatically show or hide a panel and its associated toolbar button.
@@ -10289,7 +10290,7 @@ async function _initCore(root = document) {
           })();
         }
       } else if (msg.type === 'pt:applyTheme' && typeof msg.name === 'string') {
-        _applyTheme(msg.name);
+        applyTheme(msg.name);
       } else if (msg.type === 'pt:command' && typeof msg.action === 'string') {
         // Programmatic tree actions — mirror the toolbar buttons.
         if (msg.action === 'sort'         && typeof msg.order === 'string') window.peartree.sort(msg.order);

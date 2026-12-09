@@ -2021,8 +2021,10 @@ export class TreeRenderer {
    * @param {string|null} subtreeRootId
    */
   _computeAndInstallLayout(subtreeRootId) {
+    // The host supplies the layout options (layoutOptionsProvider) so subtree
+    // navigation lays out exactly as the host's own relayouts do.
     const { nodes, nodeMap, maxX, maxY } = computeLayoutFromGraph(
-      this.graph, subtreeRootId, {
+      this.graph, subtreeRootId, this.layoutOptionsProvider?.() ?? {
         clampNegativeBranches: this.clampNegativeBranches,
         collapsedCladeSpan: this._collapsedCladeSpan,
         collapsedCladeRowsFor: this.collapsedRowsResolver(),
@@ -2949,7 +2951,7 @@ export class TreeRenderer {
     // Not fully converged: the iteration is oscillating around the fixed point.
     // Taking max(lastTwo) per side guarantees the decorations fit in the padding
     // (safe side of the oscillation = the larger value).
-    if (!this._layoutSolverDebug) {
+    if (this._layoutSolverDebug) {
       console.warn('[TreeRenderer.layoutSolver] decoration padding did not converge after', iterCount, 'iterations – using safe max of last two values', { padding: pad, prevPad });
     }
     if (prevPad) {
@@ -4232,7 +4234,7 @@ export class TreeRenderer {
     // labelRightPad already covers from maxX tip to the right edge of labels
     const tipMaxSX    = this._wx(this.maxX) + this._collapsedShapeOverhangPx();
     const tipR        = Math.max(this.tipRadius ?? 3.5, 0);
-    const shapeW      = this._totalLabelShapeWidth?.() ?? 0;
+    const shapeW      = this._tipLabelShapesWidth();
 
     // Determine global right-edge X (CSS px from canvas left)
     // 'atTips':        just right of the clade's rightmost tip circle + padding
@@ -4852,6 +4854,17 @@ export class TreeRenderer {
       }
       return (count) => 1 + spacing * (Math.max(1, hOf(count) / s) - 1);
     };
+  }
+
+  /**
+   * Total width (px) of the tip-label shapes drawn between a tip and its label
+   * text (margin, shape 1, extra shapes and their gaps); 0 when none are shown.
+   * Derived from _labelOverhead, which _measureLabels keeps in step with drawing.
+   */
+  _tipLabelShapesWidth() {
+    if (this._labelOverhead == null) return 0;
+    const tipOuterR = this.tipRadius > 0 ? this.tipRadius + (this.tipHaloSize ?? 0) : 0;
+    return Math.max(0, this._labelOverhead - Math.max(tipOuterR, 5) - (this.tipLabelSpacing ?? 0));
   }
 
   /** The collapsed-clade nodes of the current layout (cached per layout). */
@@ -6022,13 +6035,13 @@ export class TreeRenderer {
       // not at each node's own x — mirror that here.
       const _align      = this.tipLabelAlign;
       const isAligned   = _align && _align !== 'off';
-      const alignLabelX = isAligned ? this._wx(this.maxX) + outlineR + this._collapsedShapeOverhangPx() + this.tipLabelSpacing : null;
+      const alignLabelX = isAligned ? this._wx(this.maxX) + outlineR + this._collapsedShapeOverhangPx() + this._tipLabelShapesWidth() + this.tipLabelSpacing : null;
       for (const node of this.nodes) {
         if (!node.isTip || !node.name) continue;
         if (node.y < yWorldMin || node.y > yWorldMax) continue;
         const sy = this._wy(node.y);
         if (my < sy - halfH || my > sy + halfH) continue;
-        const lx0 = alignLabelX ?? (this._wx(node.x) + outlineR + this.tipLabelSpacing);
+        const lx0 = alignLabelX ?? (this._wx(node.x) + outlineR + this._tipLabelShapesWidth() + this.tipLabelSpacing);
         if (mx < lx0) continue;
         const labelText = this._tipLabelText(node);
         if (!labelText) continue;
@@ -6524,7 +6537,7 @@ export class TreeRenderer {
           // Respect right-aligned label column (same logic as _findNodeAtScreen and _draw)
           const _align      = this.tipLabelAlign;
           const isAligned   = _align && _align !== 'off';
-          const alignLabelX = isAligned ? this._wx(this.maxX) + outlineR + this._collapsedShapeOverhangPx() + this.tipLabelSpacing : null;
+          const alignLabelX = isAligned ? this._wx(this.maxX) + outlineR + this._collapsedShapeOverhangPx() + this._tipLabelShapesWidth() + this.tipLabelSpacing : null;
           for (const node of this.nodes) {
             if (!node.isTip) continue;
             const sx = this._wx(node.x);
@@ -6537,7 +6550,7 @@ export class TreeRenderer {
             // Label bounding box: aligned column or per-node x
             let labelHit = false;
             if (showLbls && node.name) {
-              const lx0 = alignLabelX ?? (sx + outlineR + this.tipLabelSpacing);
+              const lx0 = alignLabelX ?? (sx + outlineR + this._tipLabelShapesWidth() + this.tipLabelSpacing);
               const labelText = this._tipLabelText(node) ?? node.name;
               const lx1 = lx0 + this.ctx.measureText(labelText).width;
               labelHit   = rxMax >= lx0 && rxMin <= lx1;
