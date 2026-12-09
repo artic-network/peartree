@@ -1354,11 +1354,9 @@ async function _initCore(root = document) {
       rttResidBandFillColor:   rttResidBandFillColorEl.value,
     };
 
-    if (themeOnly) return themePart;
-
     // Full settings snapshot — everything above plus state, annotations,
     // non-visual config, and paintColour (intentionally excluded from themes).
-    return {
+    const full = {
       ...themePart,
       selectedTheme:     themeSelect?.value ?? DEFAULT_SETTINGS.selectedTheme,
       defaultTheme:     themeManager?.defaultTheme ?? DEFAULT_SETTINGS.defaultTheme,
@@ -1519,6 +1517,14 @@ async function _initCore(root = document) {
       nodeShapesFilter:            nodeShapesFilterEl?.value   || null,
       tipShapesFilter:             tipShapesFilterEl?.value    || null,
     };
+    if (!themeOnly) return full;
+    // Theme snapshot: every theme key, wherever it is listed above, so a stored
+    // or exported theme is complete.  paintColour is a transient tool colour.
+    const theme = {};
+    for (const k of REQUIRED_THEME_KEYS) {
+      if (k !== 'paintColour' && full[k] !== undefined) theme[k] = full[k];
+    }
+    return theme;
   }
 
   // ── Theme CRUD: delegated to themeManager (created after applyTheme is defined) ──
@@ -1611,6 +1617,44 @@ async function _initCore(root = document) {
    */
   function _applyVisualSettingsFromFile(s) {
     if (!s) return;
+    // Settings that used to be restored only by the startup block, so a theme
+    // applied afterwards overwrote them and tree-embedded settings never set them.
+    {
+      const setV = (el, v, labelId) => {
+        if (v == null || v === '' || !el) return;
+        el.value = v;
+        const lbl = labelId && $(labelId);
+        if (lbl) lbl.textContent = v;
+      };
+      setV(elbowRadiusSlider,   s.elbowRadius,   'elbow-radius-value');
+      setV(axisFontSizeSlider,  s.axisFontSize,  'axis-font-size-value');
+      setV(axisLineWidthSlider, s.axisLineWidth, 'axis-line-width-value');
+      setV(tipLabelAlignEl,     s.tipLabelAlign);
+      setV(rttXOriginEl,         s.rttXOrigin);
+      setV(rttGridLinesEl,       s.rttGridLines);
+      setV(rttAspectRatioEl,     s.rttAspectRatio);
+      setV(rttAxisColorEl,       s.rttAxisColor);
+      setV(rttStatsBgColorEl,    s.rttStatsBgColor);
+      setV(rttStatsTextColorEl,  s.rttStatsTextColor);
+      setV(rttRegressionColorEl, s.rttRegressionColor);
+      setV(rttResidBandShowEl,   s.rttResidBandShow);
+      setV(rttAxisFontFamilyEl,  s.rttAxisTypefaceKey);
+      setV(rttDateFmtEl,         s.rttDateFormat);
+      if (s.rttMajorInterval || s.rttMinorInterval) {
+        setV(rttMajorIntervalEl, s.rttMajorInterval);
+        _updateRttMinorOptions(rttMajorIntervalEl.value, s.rttMinorInterval || rttMinorIntervalEl.value);
+      }
+      setV(rttMajorLabelEl,      s.rttMajorLabelFormat);
+      setV(rttMinorLabelEl,      s.rttMinorLabelFormat);
+      setV(cladeHighlightDefaultColourEl,     s.cladeHighlightColour);
+      setV(cladeHighlightLeftEdgeEl,          s.cladeHighlightLeftEdge);
+      setV(cladeHighlightRightEdgeEl,         s.cladeHighlightRightEdge);
+      setV(cladeHighlightPaddingSlider,       s.cladeHighlightPadding,       'clade-highlight-padding-value');
+      setV(cladeHighlightRadiusSlider,        s.cladeHighlightRadius,        'clade-highlight-radius-value');
+      setV(cladeHighlightFillOpacitySlider,   s.cladeHighlightFillOpacity,   'clade-highlight-fill-opacity-value');
+      setV(cladeHighlightStrokeOpacitySlider, s.cladeHighlightStrokeOpacity, 'clade-highlight-stroke-opacity-value');
+      setV(cladeHighlightStrokeWidthSlider,   s.cladeHighlightStrokeWidth,   'clade-highlight-stroke-width-value');
+    }
     if (s.canvasBgColor) { canvasBgColorEl.value = s.canvasBgColor; _syncCanvasWrapperBg(s.canvasBgColor); }
     if (s.branchColor)          branchColorEl.value      = s.branchColor;
     if (s.branchWidth    != null) {
@@ -2056,6 +2100,10 @@ async function _initCore(root = document) {
     if (renderer) {
       renderer.setSettings(_buildRendererSettings());
       if (s.axisColor) axisRenderer.setColor(s.axisColor);
+      if (s.axisLineWidth != null) axisRenderer.setLineWidth(parseFloat(axisLineWidthSlider.value));
+      if (s.axisFontSize  != null) axisRenderer.setFontSize(parseInt(axisFontSizeSlider.value));
+      if (s.axisLineWidth != null || s.axisFontSize != null) axisRenderer._lastHash = '';
+      rttChart?.notifyStyleChange?.();
     }
     // Restore per-mode axis ranges (tree-only settings — not stored in localStorage).
     // Reset to defaults first, then override with any values from the file.
