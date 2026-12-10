@@ -103,15 +103,7 @@ export const PEARTREE_BASE_URL = 'http://peartree.live/';
 export const REQUIRED_THEME_KEYS = [
   // Every setting marked `theme` in settings-table.js.
   ...TABLE_THEME_KEYS,
-  // Theme settings that are not in the table yet (typeface selects, whose
-  // style options depend on the chosen typeface, and a few with no plain control).
-  'typeface', 'typefaceStyle',
-  'nodeLabelTypefaceKey', 'nodeLabelTypefaceStyle',
-  'branchLabelTypefaceKey', 'branchLabelTypefaceStyle',
-  'collapsedCladeTypefaceKey', 'collapsedCladeTypefaceStyle',
-  'legendTypefaceKey', 'legendTypefaceStyle',
-  'axisTypefaceKey', 'axisTypefaceStyle',
-  'rttAxisTypefaceKey', 'rttAxisTypefaceStyle',
+  // Theme settings that are not in the table: these have no plain control.
   'branchShape2Color', 'branchShape3Color', 'branchShape4Color',
   // Paint brush / clade-highlight colour picker
   'paintColour',

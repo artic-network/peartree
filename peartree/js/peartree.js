@@ -424,7 +424,11 @@ async function _initCore(root = document) {
   const labelColorEl      = $('label-color');
   // Table-driven settings (see settings-table.js): snapshot, restore, renderer
   // settings and change handlers for every row come from this one object.
-  const settings = createSettings({ $ });
+  const settings = createSettings({
+    $,
+    populateStyles: (typefaceKey, styleEl, current, withFollow) => _populateStyleSelect(typefaceKey, styleEl, current, withFollow),
+    defaultStyle:   (typefaceKey) => TYPEFACES[typefaceKey]?.defaultStyle,
+  });
   const selectedTipStrokeEl   = $('selected-tip-stroke');
   const selectedTipFillEl                = $('selected-tip-fill');
   const nodeBarsShowEl      = $('node-bars-show');
@@ -1198,8 +1202,6 @@ async function _initCore(root = document) {
     // Visual / theme properties — included in both theme exports and full settings.
     const themePart = {
       // Core appearance
-      typeface:         fontFamilyEl.value,
-      typefaceStyle:    fontTypefaceStyleEl?.value || '',
       // Tip shape/size
       // Node shape/size
       // Branch shapes colours
@@ -1210,11 +1212,7 @@ async function _initCore(root = document) {
       // Hover colours
       // Selected colours
       // Axis appearance
-      axisTypefaceKey:   axisTypefaceEl.value,
-      axisTypefaceStyle: axisTypefaceStyleEl?.value || '',
       // Legend appearance
-      legendTypefaceKey: legendTypefaceEl.value,
-      legendTypefaceStyle: legendTypefaceStyleEl?.value || '',
       // RTT chart colours
     };
 
@@ -1226,14 +1224,6 @@ async function _initCore(root = document) {
       selectedTheme:     themeSelect?.value ?? DEFAULT_SETTINGS.selectedTheme,
       defaultTheme:     themeManager?.defaultTheme ?? DEFAULT_SETTINGS.defaultTheme,
       paintColour:      paintColourPickerEl.value,
-      tipLabelTypefaceKey:         tipLabelTypefaceEl?.value  || '',
-      tipLabelTypefaceStyle:       typefaceStyleEl?.value     || '',
-      nodeLabelTypefaceKey:        nodeLabelTypefaceEl?.value || '',
-      nodeLabelTypefaceStyle:      nodeLabelTypefaceStyleEl?.value || '',
-      branchLabelTypefaceKey:      branchLabelTypefaceEl?.value || '',
-      branchLabelTypefaceStyle:    branchLabelTypefaceStyleEl?.value || '',
-      collapsedCladeTypefaceKey:   collapsedCladeTypefaceEl?.value || '',
-      collapsedCladeTypefaceStyle: collapsedCladeTypefaceStyleEl?.value || '',
       tipColourBy:      tipColourBy.value,
       nodeColourBy:     nodeColourBy.value,
       branchColourBy:   branchColourBy?.value ?? '',
@@ -1252,8 +1242,6 @@ async function _initCore(root = document) {
       axisMinorInterval:    axisMinorIntervalEl.value,
       axisMajorLabelFormat: axisMajorLabelEl.value,
       axisMinorLabelFormat: axisMinorLabelEl.value,
-      rttAxisTypefaceKey:    rttAxisFontFamilyEl.value,
-      rttAxisTypefaceStyle:  rttAxisTypefaceStyleEl?.value || '',
       rttMajorInterval:     rttMajorIntervalEl.value,
       rttMinorInterval:     rttMinorIntervalEl.value,
       nodeBarsExtraEnabled:    nodeBarsExtraShowEls.map(el => el?.value || 'off'),
@@ -1412,42 +1400,12 @@ async function _initCore(root = document) {
         const lbl = labelId && $(labelId);
         if (lbl) lbl.textContent = v;
       };
-      setV(rttAxisFontFamilyEl,  s.rttAxisTypefaceKey);
       if (s.rttMajorInterval || s.rttMinorInterval) {
         setV(rttMajorIntervalEl, s.rttMajorInterval);
         _updateRttMinorOptions(rttMajorIntervalEl.value, s.rttMinorInterval || rttMinorIntervalEl.value);
       }
     }
     if (s.canvasBgColor) _syncCanvasWrapperBg(s.canvasBgColor);
-    if (s.typeface)              fontFamilyEl.value       = s.typeface;
-    if (fontTypefaceStyleEl) {
-      _populateStyleSelect(fontFamilyEl.value, fontTypefaceStyleEl, s.typefaceStyle);
-    }
-    if (tipLabelTypefaceEl && s.tipLabelTypefaceKey)   tipLabelTypefaceEl.value = s.tipLabelTypefaceKey;
-    if (typefaceStyleEl) {
-      _populateStyleSelect(tipLabelTypefaceEl?.value || fontFamilyEl.value, typefaceStyleEl, s.tipLabelTypefaceStyle, true);
-    }
-    if (nodeLabelTypefaceEl && s.nodeLabelTypefaceKey)   nodeLabelTypefaceEl.value = s.nodeLabelTypefaceKey;
-    if (nodeLabelTypefaceStyleEl) {
-      _populateStyleSelect(nodeLabelTypefaceEl?.value || fontFamilyEl.value, nodeLabelTypefaceStyleEl, s.nodeLabelTypefaceStyle, true);
-    }
-    if (branchLabelTypefaceEl && s.branchLabelTypefaceKey) branchLabelTypefaceEl.value = s.branchLabelTypefaceKey;
-    if (branchLabelTypefaceStyleEl) {
-      _populateStyleSelect(branchLabelTypefaceEl?.value || fontFamilyEl.value, branchLabelTypefaceStyleEl, s.branchLabelTypefaceStyle, true);
-    }
-    if (collapsedCladeTypefaceEl && s.collapsedCladeTypefaceKey) collapsedCladeTypefaceEl.value = s.collapsedCladeTypefaceKey;
-    if (collapsedCladeTypefaceStyleEl) {
-      _populateStyleSelect(collapsedCladeTypefaceEl?.value || fontFamilyEl.value, collapsedCladeTypefaceStyleEl, s.collapsedCladeTypefaceStyle, true);
-    }
-    if (legendTypefaceStyleEl) {
-      _populateStyleSelect(legendTypefaceEl?.value || fontFamilyEl.value, legendTypefaceStyleEl, s.legendTypefaceStyle ?? s.legendFontStyle, true);
-    }
-    if (axisTypefaceStyleEl) {
-      _populateStyleSelect(axisTypefaceEl?.value || fontFamilyEl.value, axisTypefaceStyleEl, s.axisTypefaceStyle, true);
-    }
-    if (rttAxisTypefaceStyleEl) {
-      _populateStyleSelect(rttAxisFontFamilyEl?.value || fontFamilyEl.value, rttAxisTypefaceStyleEl, s.rttAxisTypefaceStyle, true);
-    }
     // Extra shapes 2–10 (new array format + backward compat for old tipLabelShape2 key)
     if (Array.isArray(s.tipLabelShapesExtra)) {
       s.tipLabelShapesExtra.forEach((v, i) => { if (tipLabelShapeExtraEls[i]) tipLabelShapeExtraEls[i].value = v; });
@@ -1484,17 +1442,8 @@ async function _initCore(root = document) {
     if (s.axisMinorInterval)     axisMinorIntervalEl.value = s.axisMinorInterval;
     if (s.axisMajorLabelFormat)  axisMajorLabelEl.value   = s.axisMajorLabelFormat;
     if (s.axisMinorLabelFormat)  axisMinorLabelEl.value   = s.axisMinorLabelFormat;
-    if (s.axisTypefaceKey)        axisTypefaceEl.value   = s.axisTypefaceKey;
-    if (axisTypefaceStyleEl) {
-      _populateStyleSelect(axisTypefaceEl?.value || fontFamilyEl.value, axisTypefaceStyleEl, s.axisTypefaceStyle, true);
-    }
     // RTT chart appearance — these are theme keys set by applyTheme(); must be
     // re-applied here so that saved/init values win over the theme defaults.
-    if (s.legendTypefaceKey)     legendTypefaceEl.value = s.legendTypefaceKey;
-    else if (s.legendFontFamily) legendTypefaceEl.value = s.legendFontFamily; // bwc
-    if (legendTypefaceStyleEl) {
-      _populateStyleSelect(legendTypefaceEl?.value || fontFamilyEl.value, legendTypefaceStyleEl, s.legendTypefaceStyle ?? s.legendFontStyle, true);
-    }
     // Note: legendAnnotation2/3/4 are annotation-dependent and restored later in loadTree.
     // Node bars settings
     if (Array.isArray(s.nodeBarsExtraEnabled)) {
@@ -1671,8 +1620,6 @@ async function _initCore(root = document) {
     branchLabelShowEl.value   = DEFAULT_SETTINGS.branchLabelAnnotation;
     if (nodeLabelColourBy)   nodeLabelColourBy.value   = '';
     if (branchLabelColourBy) branchLabelColourBy.value = '';
-    if (tipLabelTypefaceEl)            tipLabelTypefaceEl.value = '';
-    _populateStyleSelect(fontFamilyEl.value, typefaceStyleEl, '', true);
     if (tipLabelDpEl)    tipLabelDpEl.value    = '';
     if (nodeLabelDpEl)   nodeLabelDpEl.value   = '';
     tipLabelShapeColorEl.value   = '#aaaaaa';
@@ -1902,11 +1849,7 @@ async function _initCore(root = document) {
       nodeBarsRange:  nodeBarsRangeEl.value  === 'on',
       collapsedCladeSpacing:  (parseInt(collapsedCladeSpacingSlider?.value ?? '0') || 0) / 100,
       collapsedCladeSpan:     _collapsedSpanFraction(),
-      collapsedCladeTypefaceKey:   collapsedCladeTypefaceEl?.value   || null,
-      collapsedCladeTypefaceStyle: collapsedCladeTypefaceStyleEl?.value || null,
       clampNegativeBranches: false,
-      typefaceKey:        fontFamilyEl.value,
-      typefaceStyle:      fontTypefaceStyleEl?.value || TYPEFACES[fontFamilyEl.value]?.defaultStyle || 'Regular',
       tipLabelsOff:       tipLabelShow.value === 'off',
       tipLabelAnnotation: _isTipNameValue(tipLabelShow.value) ? null
                         : tipLabelShow.value === 'off'   ? null
@@ -1920,14 +1863,8 @@ async function _initCore(root = document) {
       branchShapesExtraColors:  branchShapeExtraColors.map(e => e?.value || '#aaaaaa'),
       branchShapesExtraColourBys: branchShapeExtraColourBys.map(e => e?.value || null),
       branchShapesExtraCountBys: branchShapeExtraCountBys.map(e => e?.value || null),
-      tipLabelTypefaceKey:   tipLabelTypefaceEl?.value || null,
-      tipLabelTypefaceStyle: typefaceStyleEl?.value   || null,
       nodeLabelAnnotation: nodeLabelShowEl.value || null,
-      nodeLabelTypefaceKey:   nodeLabelTypefaceEl?.value   || null,
-      nodeLabelTypefaceStyle: nodeLabelTypefaceStyleEl?.value || null,
       branchLabelAnnotation: branchLabelShowEl.value || null,
-      branchLabelTypefaceKey:   branchLabelTypefaceEl?.value   || null,
-      branchLabelTypefaceStyle: branchLabelTypefaceStyleEl?.value || null,
       calCalibration:      calibration?.isActive ? calibration : null,
       calDateFormat:       axisDateFmtEl.value,
       introAnimation:      introAnimationSetting,
@@ -2028,31 +1965,9 @@ async function _initCore(root = document) {
     // Every table setting that belongs to a theme (settings-table.js).
     settings.apply(t, { themeOnly: true });
     _syncCanvasWrapperBg(t.canvasBgColor);
-    // Typefaces: each key select, then its style select (whose options depend on the key).
-    axisTypefaceEl.value    = t.axisTypefaceKey;
-    legendTypefaceEl.value   = t.legendTypefaceKey ?? t.legendFontFamily ?? ''; // bwc
-    fontFamilyEl.value = t.typeface;
-    // Populate typeface style selects for the new theme
-    const _themeStyle = t.typefaceStyle ?? TYPEFACES[fontFamilyEl.value]?.defaultStyle ?? 'Regular';
-    _populateStyleSelect(fontFamilyEl.value, fontTypefaceStyleEl, _themeStyle);
-    if (tipLabelTypefaceEl) tipLabelTypefaceEl.value = '';
-    _populateStyleSelect(fontFamilyEl.value, typefaceStyleEl, '', true);
-    _populateStyleSelect(legendTypefaceEl.value || fontFamilyEl.value, legendTypefaceStyleEl, t.legendTypefaceStyle ?? t.legendFontStyle ?? '', true);
-    _populateStyleSelect(axisTypefaceEl.value   || fontFamilyEl.value, axisTypefaceStyleEl,   t.axisTypefaceStyle   || '', true);
-    // RTT axis typeface (now a theme property)
-    if (rttAxisFontFamilyEl) rttAxisFontFamilyEl.value = t.rttAxisTypefaceKey || '';
-    _populateStyleSelect(rttAxisFontFamilyEl?.value || fontFamilyEl.value, rttAxisTypefaceStyleEl, t.rttAxisTypefaceStyle || '', true);
-    // Node label typeface (now a theme property)
-    if (nodeLabelTypefaceEl) nodeLabelTypefaceEl.value = t.nodeLabelTypefaceKey || '';
-    _populateStyleSelect(nodeLabelTypefaceEl?.value || fontFamilyEl.value, nodeLabelTypefaceStyleEl, t.nodeLabelTypefaceStyle || '', true);
-    // Collapsed clade typeface (now a theme property)
-    if (collapsedCladeTypefaceEl) collapsedCladeTypefaceEl.value = t.collapsedCladeTypefaceKey || '';
-    _populateStyleSelect(collapsedCladeTypefaceEl?.value || fontFamilyEl.value, collapsedCladeTypefaceStyleEl, t.collapsedCladeTypefaceStyle || '', true);
     if (branchShapeExtraColors[0]) branchShapeExtraColors[0].value = t.branchShape2Color || '#aaaaaa';
     if (branchShapeExtraColors[1]) branchShapeExtraColors[1].value = t.branchShape3Color || '#aaaaaa';
     if (branchShapeExtraColors[2]) branchShapeExtraColors[2].value = t.branchShape4Color || '#aaaaaa';
-    if (branchLabelTypefaceEl) branchLabelTypefaceEl.value = t.branchLabelTypefaceKey || '';
-    _populateStyleSelect(branchLabelTypefaceEl?.value || fontFamilyEl.value, branchLabelTypefaceStyleEl, t.branchLabelTypefaceStyle || '', true);
     // Paint brush / toolbar colour picker
     paintColourPickerEl.value = t.paintColour;
     if (renderer) {
@@ -6871,92 +6786,6 @@ async function _initCore(root = document) {
     saveSettings();
   });
 
-  optionsController.on('font-family-select', () => {
-    _markCustomTheme();
-    _populateStyleSelect(fontFamilyEl.value, fontTypefaceStyleEl, '');
-    // Repopulate all sub-element style selects whose typeface is currently 'Theme'
-    _populateStyleSelect(tipLabelTypefaceEl?.value         || fontFamilyEl.value, typefaceStyleEl,              '', true);
-    _populateStyleSelect(nodeLabelTypefaceEl?.value        || fontFamilyEl.value, nodeLabelTypefaceStyleEl,     '', true);
-    _populateStyleSelect(collapsedCladeTypefaceEl?.value   || fontFamilyEl.value, collapsedCladeTypefaceStyleEl,'', true);
-    _populateStyleSelect(legendTypefaceEl?.value         || fontFamilyEl.value, legendTypefaceStyleEl,        '', true);
-    _populateStyleSelect(axisTypefaceEl?.value           || fontFamilyEl.value, axisTypefaceStyleEl,          '', true);
-    _populateStyleSelect(rttAxisFontFamilyEl?.value        || fontFamilyEl.value, rttAxisTypefaceStyleEl,       '', true);
-    renderer.setSettings(_buildRendererSettings());
-    applyAxisStyle();
-    _applyLegendTypeface();
-    saveSettings();
-  });
-
-  optionsController.on('legend-font-family-select', () => {
-    _markCustomTheme();
-    _populateStyleSelect(legendTypefaceEl.value || fontFamilyEl.value, legendTypefaceStyleEl, '', true);
-    _applyLegendTypeface();
-    saveSettings();
-  });
-
-  optionsController.on('axis-font-family-select', () => {
-    _markCustomTheme();
-    _populateStyleSelect(axisTypefaceEl.value || fontFamilyEl.value, axisTypefaceStyleEl, '', true);
-    applyAxisStyle();
-    saveSettings();
-  });
-
-  // Typeface style change listeners
-  optionsController.on('font-typeface-style-select', () => {
-    _markCustomTheme();
-    renderer.setSettings(_buildRendererSettings());
-    _applyAxisTypeface();
-    _applyLegendTypeface();
-    rttChart?.notifyStyleChange?.();
-    saveSettings();
-  });
-  optionsController.on('typeface-select', () => {
-    _markCustomTheme();
-    const tKey = tipLabelTypefaceEl.value || fontFamilyEl.value;
-    _populateStyleSelect(tKey, typefaceStyleEl, '', true);
-    renderer.setSettings(_buildRendererSettings());
-    saveSettings();
-  });
-  optionsController.on('typeface-style-select', () => {
-    _markCustomTheme();
-    renderer.setSettings(_buildRendererSettings());
-    saveSettings();
-  });
-  optionsController.on('legend-typeface-style-select', () => {
-    _markCustomTheme();
-    _applyLegendTypeface();
-    saveSettings();
-  });
-  optionsController.on('axis-typeface-style-select', () => {
-    _markCustomTheme();
-    applyAxisStyle();
-    saveSettings();
-  });
-  optionsController.on('node-label-typeface-select', () => {
-    _markCustomTheme();
-    const nKey = nodeLabelTypefaceEl.value || fontFamilyEl.value;
-    _populateStyleSelect(nKey, nodeLabelTypefaceStyleEl, '', true);
-    renderer?.setNodeLabelTypeface(nodeLabelTypefaceEl.value || null, nodeLabelTypefaceStyleEl.value || null);
-    saveSettings();
-  });
-  optionsController.on('node-label-typeface-style-select', () => {
-    _markCustomTheme();
-    renderer?.setNodeLabelTypeface(nodeLabelTypefaceEl.value || null, nodeLabelTypefaceStyleEl.value || null);
-    saveSettings();
-  });
-  optionsController.on('collapsed-clade-typeface-select', () => {
-    _markCustomTheme();
-    const cKey = collapsedCladeTypefaceEl.value || fontFamilyEl.value;
-    _populateStyleSelect(cKey, collapsedCladeTypefaceStyleEl, '', true);
-    renderer.setSettings(_buildRendererSettings());
-    saveSettings();
-  });
-  optionsController.on('collapsed-clade-typeface-style-select', () => {
-    _markCustomTheme();
-    renderer.setSettings(_buildRendererSettings());
-    saveSettings();
-  });
-
   // Change handlers for every table setting that names a setter, an effect or
   // rtt (settings-table.js).  Effects are the shared "apply" functions below.
   const _applyRendererSettings = () => {
@@ -6980,6 +6809,17 @@ async function _initCore(root = document) {
       legend:              () => applyLegend(),
       axisStyle:           () => applyAxisStyle(),
       rttCalibration:      () => rttChart?.notifyCalibrationChange?.(),
+      restyleRtt:          () => rttChart?.notifyStyleChange?.(),
+      // Typefaces (the pairs in TYPEFACE_SETTINGS)
+      mainTypeface:        () => {
+        renderer.setSettings(_buildRendererSettings());
+        applyAxisStyle();
+        _applyLegendTypeface();
+        rttChart?.notifyStyleChange?.();
+      },
+      legendTypeface:      () => _applyLegendTypeface(),
+      nodeLabelTypeface:   () => renderer?.setNodeLabelTypeface(nodeLabelTypefaceEl.value || null, nodeLabelTypefaceStyleEl.value || null),
+      branchLabelTypeface: () => renderer?.setBranchLabelTypeface(branchLabelTypefaceEl.value || null, branchLabelTypefaceStyleEl.value || null),
     },
   });
 
@@ -7078,17 +6918,6 @@ async function _initCore(root = document) {
     renderer?.setBranchLabelAnnotation(branchLabelShowEl.value || null);
     saveSettings(); _markCustomTheme();
     _syncControlVisibility();
-  });
-
-  optionsController.on('branch-label-typeface-select', () => {
-    _populateStyleSelect(branchLabelTypefaceEl.value || fontFamilyEl.value, branchLabelTypefaceStyleEl, '', true);
-    renderer?.setBranchLabelTypeface(branchLabelTypefaceEl.value || null, branchLabelTypefaceStyleEl.value || null);
-    saveSettings(); _markCustomTheme();
-  });
-
-  optionsController.on('branch-label-typeface-style-select', () => {
-    renderer?.setBranchLabelTypeface(branchLabelTypefaceEl.value || null, branchLabelTypefaceStyleEl.value || null);
-    saveSettings(); _markCustomTheme();
   });
 
   optionsController.on('node-label-show', () => {
@@ -7725,17 +7554,6 @@ async function _initCore(root = document) {
     saveSettings();
   }
 
-  optionsController.on('rtt-axis-font-family-select', () => {
-    _markCustomTheme();
-    _populateStyleSelect(rttAxisFontFamilyEl.value || fontFamilyEl.value, rttAxisTypefaceStyleEl, '', true);
-    rttChart?.notifyStyleChange?.();
-    saveSettings();
-  });
-  optionsController.on('rtt-axis-typeface-style-select', () => {
-    _markCustomTheme();
-    rttChart?.notifyStyleChange?.();
-    saveSettings();
-  });
   // ── Node bars controls ────────────────────────────────────────────────────
 
   function applyNodeBars() {

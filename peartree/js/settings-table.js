@@ -218,8 +218,42 @@ export const SETTINGS = [
   ...marker('nodeHover',    false),
 ];
 
+// ── Typefaces ────────────────────────────────────────────────────────────────
+// Each typeface is a pair of selects: the typeface, and a style whose options
+// depend on the typeface chosen.  The first pair is the main typeface; in the
+// others an empty value means "follow the main typeface / style".
+//
+//   key, id            typeface setting and its select
+//   styleKey, styleId  style setting and its select
+//   theme              both settings are part of a theme
+//   main               the main typeface (no empty "Theme" option)
+//   renderer           TreeRenderer settings keys [typeface, style], if it takes them
+//   effect             controller effect run when either select changes
+//   alias              [typeface, style] keys accepted from older saved settings
+export const TYPEFACE_SETTINGS = [
+  { key: 'typeface', id: 'font-family-select', styleKey: 'typefaceStyle', styleId: 'font-typeface-style-select',
+    theme: true, main: true, renderer: ['typefaceKey', 'typefaceStyle'], effect: 'mainTypeface' },
+  { key: 'tipLabelTypefaceKey', id: 'typeface-select', styleKey: 'tipLabelTypefaceStyle', styleId: 'typeface-style-select',
+    renderer: ['tipLabelTypefaceKey', 'tipLabelTypefaceStyle'], effect: 'rendererSettings' },
+  { key: 'nodeLabelTypefaceKey', id: 'node-label-typeface-select', styleKey: 'nodeLabelTypefaceStyle', styleId: 'node-label-typeface-style-select',
+    theme: true, renderer: ['nodeLabelTypefaceKey', 'nodeLabelTypefaceStyle'], effect: 'nodeLabelTypeface' },
+  { key: 'branchLabelTypefaceKey', id: 'branch-label-typeface-select', styleKey: 'branchLabelTypefaceStyle', styleId: 'branch-label-typeface-style-select',
+    theme: true, renderer: ['branchLabelTypefaceKey', 'branchLabelTypefaceStyle'], effect: 'branchLabelTypeface' },
+  { key: 'collapsedCladeTypefaceKey', id: 'collapsed-clade-typeface-select', styleKey: 'collapsedCladeTypefaceStyle', styleId: 'collapsed-clade-typeface-style-select',
+    theme: true, renderer: ['collapsedCladeTypefaceKey', 'collapsedCladeTypefaceStyle'], effect: 'rendererSettings' },
+  { key: 'legendTypefaceKey', id: 'legend-font-family-select', styleKey: 'legendTypefaceStyle', styleId: 'legend-typeface-style-select',
+    theme: true, effect: 'legendTypeface', alias: ['legendFontFamily', 'legendFontStyle'] },
+  { key: 'axisTypefaceKey', id: 'axis-font-family-select', styleKey: 'axisTypefaceStyle', styleId: 'axis-typeface-style-select',
+    theme: true, effect: 'axisStyle' },
+  { key: 'rttAxisTypefaceKey', id: 'rtt-axis-font-family-select', styleKey: 'rttAxisTypefaceStyle', styleId: 'rtt-axis-typeface-style-select',
+    theme: true, effect: 'restyleRtt' },
+];
+
 /** Keys of every table setting that belongs to a theme. */
-export const TABLE_THEME_KEYS = SETTINGS.filter((r) => r.theme).map((r) => r.key);
+export const TABLE_THEME_KEYS = [
+  ...SETTINGS.filter((r) => r.theme).map((r) => r.key),
+  ...TYPEFACE_SETTINGS.filter((p) => p.theme).flatMap((p) => [p.key, p.styleKey]),
+];
 
 const _toNum = (row, v) => {
   switch (row.num) {
@@ -234,8 +268,13 @@ const _toNum = (row, v) => {
  * @param {object} opts
  * @param {(id: string) => HTMLElement|null} opts.$   element lookup
  * @param {object[]} [opts.rows]
+ * @param {object[]} [opts.typefaces]
+ * @param {(typefaceKey: string, styleEl: HTMLElement, current: string|undefined, withFollowOption: boolean) => void} [opts.populateStyles]
+ *        fills a style select with the styles of a typeface and selects `current`
+ * @param {(typefaceKey: string) => string|undefined} [opts.defaultStyle]
  */
-export function createSettings({ $, rows = SETTINGS }) {
+export function createSettings({ $, rows = SETTINGS, typefaces = TYPEFACE_SETTINGS,
+                                 populateStyles = () => {}, defaultStyle = () => undefined }) {
   const byKey  = new Map(rows.map((r) => [r.key, r]));
   const values = new Map();          // 'value' rows
   const els    = new Map();          // key → control element (looked up once)
@@ -274,6 +313,32 @@ export function createSettings({ $, rows = SETTINGS }) {
     syncLabel(row);
   };
 
+  // ── Typeface pairs ──────────────────────────────────────────────────────────
+  const mainPair = typefaces.find((p) => p.main);
+  const mainKey  = () => (mainPair ? $(mainPair.id)?.value : '') || '';
+  /** Refill a pair's style select for its current typeface, selecting `style`. */
+  const fillStyles = (pair, style) => {
+    const styleEl = $(pair.styleId);
+    if (styleEl) populateStyles($(pair.id)?.value || mainKey(), styleEl, style, !pair.main);
+  };
+  const applyTypefaces = (src, themeOnly) => {
+    for (const pair of typefaces) {
+      const keyEl = $(pair.id);
+      const [aliasKey, aliasStyle] = pair.alias ?? [];
+      const tf    = src[pair.key] ?? (aliasKey ? src[aliasKey] : undefined);
+      const style = src[pair.styleKey] ?? (aliasStyle ? src[aliasStyle] : undefined);
+      if (themeOnly) {
+        // A theme sets every typeface: pairs it does not define (and pairs
+        // that are not theme settings) go back to following the main typeface.
+        if (keyEl) keyEl.value = (pair.theme ? tf : '') || '';
+        fillStyles(pair, pair.theme ? style : '');
+      } else {
+        if (keyEl && tf) keyEl.value = tf;
+        fillStyles(pair, style);
+      }
+    }
+  };
+
   return {
     rows,
     has: (key) => byKey.has(key),
@@ -281,6 +346,10 @@ export function createSettings({ $, rows = SETTINGS }) {
     snapshot() {
       const out = {};
       for (const row of rows) out[row.key] = raw(row);
+      for (const pair of typefaces) {
+        out[pair.key]      = $(pair.id)?.value || '';
+        out[pair.styleKey] = $(pair.styleId)?.value || '';
+      }
       return out;
     },
     /** Typed settings for TreeRenderer.setSettings(), keyed by renderer key. */
@@ -289,6 +358,14 @@ export function createSettings({ $, rows = SETTINGS }) {
       for (const row of rows) {
         if (row.renderer === false) continue;
         out[row.renderer ?? row.key] = typed(row);
+      }
+      for (const pair of typefaces) {
+        if (!pair.renderer) continue;
+        const tf = $(pair.id)?.value, style = $(pair.styleId)?.value;
+        // The renderer needs a concrete main typeface and style; for the
+        // others null means "follow the main one".
+        out[pair.renderer[0]] = pair.main ? tf : (tf || null);
+        out[pair.renderer[1]] = pair.main ? (style || defaultStyle(tf) || 'Regular') : (style || null);
       }
       return out;
     },
@@ -306,6 +383,7 @@ export function createSettings({ $, rows = SETTINGS }) {
         if (themeOnly && !v && row.inherit) v = src[row.inherit];
         write(row, v);
       }
+      applyTypefaces(src, themeOnly);
     },
     /**
      * Reset every setting that is not part of a theme to its default.
@@ -348,6 +426,20 @@ export function createSettings({ $, rows = SETTINGS }) {
           if (row.sync) hooks.syncVisibility();
           if (row.rtt) hooks.restyleRtt();
         });
+      }
+      for (const pair of typefaces) {
+        const changed = () => {
+          if (pair.theme) hooks.markTheme();
+          hooks.effects[pair.effect](pair);
+          hooks.save();
+        };
+        on(pair.id, () => {
+          fillStyles(pair, '');
+          // Pairs following the main typeface take their style list from it.
+          if (pair.main) for (const p of typefaces) if (!p.main && !$(p.id)?.value) fillStyles(p, '');
+          changed();
+        });
+        on(pair.styleId, changed);
       }
     },
   };
