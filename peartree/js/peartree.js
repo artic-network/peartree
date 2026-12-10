@@ -421,21 +421,13 @@ async function _initCore(root = document) {
   const tipHaloSlider      = $('tip-halo-slider');
   const nodeSlider        = $('node-size-slider');
   const nodeHaloSlider     = $('node-halo-slider');
-  const tipShapeColorEl   = $('tip-shape-color');
-  const tipShapeBgEl      = $('tip-shape-bg-color');
   const labelColorEl      = $('label-color');
   // Table-driven settings (see settings-table.js): snapshot, restore, renderer
   // settings and change handlers for every row come from this one object.
   const settings = createSettings({ $ });
   const selectedTipStrokeEl   = $('selected-tip-stroke');
   const selectedTipFillEl                = $('selected-tip-fill');
-  const nodeShapeColorEl  = $('node-shape-color');
-  const nodeShapeBgEl     = $('node-shape-bg-color');
   const nodeBarsShowEl      = $('node-bars-show');
-  const nodeBarsColorEl     = $('node-bars-color');
-  const nodeBarsWidthSlider = $('node-bars-width-slider');
-  const nodeBarsFillOpacitySlider   = $('node-bars-fill-opacity');
-  const nodeBarsStrokeOpacitySlider = $('node-bars-stroke-opacity');
   const nodeBarsExtraShowEls = [2, 3, 4].map(n => $(`node-bars-show-${n}`));
   const nodeBarsClipToEl = $('node-bars-clip-to');
   const nodeBarsExtraClipToEls = [2, 3, 4].map(n => $(`node-bars-${n}-clip-to`));
@@ -443,11 +435,9 @@ async function _initCore(root = document) {
   const nodeBarsExtraColorEls = [2, 3, 4].map(n => $(`node-bars-${n}-color`));
   const nodeBarsExtraFillOpacitySliders = [2, 3, 4].map(n => $(`node-bars-${n}-fill-opacity`));
   const nodeBarsExtraStrokeOpacitySliders = [2, 3, 4].map(n => $(`node-bars-${n}-stroke-opacity`));
-  const nodeBarsLineEl      = $('node-bars-median');
   const nodeBarsRangeEl     = $('node-bars-range');
   const nodeBarsControlsEl  = $('node-bars-controls');
   const nodeBarsUnavailEl   = $('node-bars-unavail');
-  const collapsedOpacitySlider = $('collapsed-opacity-slider');
   const collapsedCladeShapeEl        = $('collapsed-clade-shape');
   const collapsedCladeCollapseByEl   = $('collapsed-clade-collapse-by');
   /**
@@ -473,12 +463,7 @@ async function _initCore(root = document) {
   }
   // Set in bindControls(): re-derives the clades collapsed by the Collapse by option.
   let _applyCollapseBy = () => {};
-  const collapsedCladeSizeByEl       = $('collapsed-clade-size-by');
-  const collapsedCladePositionEl     = $('collapsed-clade-position');
-  const collapsedCladeMaxSizeSlider  = $('collapsed-clade-max-size-slider');
-  const collapsedCladeHaloSlider     = $('collapsed-clade-halo-slider');
   const collapsedCladeSpacingSlider  = $('collapsed-clade-spacing-slider');
-  const collapsedCladeBgEl           = $('collapsed-clade-bg-color');
   /** Size by / Max size only apply to circle and square collapsed-clade shapes. */
   function _syncCollapsedShapeRows() {
     const show = (collapsedCladeShapeEl?.value || 'triangle') !== 'triangle';
@@ -495,10 +480,7 @@ async function _initCore(root = document) {
     if ((collapsedCladeShapeEl?.value || 'triangle') !== 'triangle') return 0;
     return (parseInt(collapsedCladeSpanSlider?.value) || 0) / 100;
   }
-  const collapsedStrokeWidthSlider = $('collapsed-stroke-width-slider');
-  const collapsedStrokeOpacitySlider = $('collapsed-stroke-opacity-slider');
   const collapsedCladeSpanSlider = $('collapsed-clade-span-slider');
-  const collapsedCladeFontSizeSlider = $('collapsed-clade-font-size-slider');
   const collapsedCladeColourByEl     = $('collapsed-clade-colour-by');
   const collapsedCladeConfigureRow   = $('collapsed-clade-configure-row');
   const tipShapeDetailEl    = $('tip-shape-detail');
@@ -534,7 +516,6 @@ async function _initCore(root = document) {
   const labelColourBy     = $('label-colour-by');
   const tipLabelShow      = $('tip-label-show');
   const tipLabelControlsEl = $('tip-label-controls');
-  const tipLabelAlignEl   = $('tip-label-align');
   const tipLabel2ShowEl    = $('tip-label2-show');
   const tipLabel3ShowEl    = $('tip-label3-show');
   const tipLabel4ShowEl    = $('tip-label4-show');
@@ -548,11 +529,6 @@ async function _initCore(root = document) {
   const tipLabel3DetailEl  = $('tip-label3-detail');
   const tipLabel4DetailEl  = $('tip-label4-detail');
   const nodeLabelShowEl         = $('node-label-show');
-  const nodeLabelPositionEl     = $('node-label-position');
-  const nodeLabelFontSizeSlider = $('node-label-font-size-slider');
-  const nodeLabelColorEl        = $('node-label-color');
-  const nodeLabelSpacingSlider  = $('node-label-spacing-slider');
-  const tipLabelSpacingSlider   = $('tip-label-spacing-slider');
   const tipLabelDpRowEl          = $('tip-label-dp-row');
   const tipLabelDpEl             = $('tip-label-decimal-places');
   const nodeLabelDpRowEl         = $('node-label-dp-row');
@@ -563,10 +539,6 @@ async function _initCore(root = document) {
   const branchLabelTypefaceEl      = $('branch-label-typeface-select');
   const branchLabelTypefaceStyleEl = $('branch-label-typeface-style-select');
   const branchLabelShowEl          = $('branch-label-show');
-  const branchLabelPositionEl      = $('branch-label-position');
-  const branchLabelFontSizeSlider  = $('branch-label-font-size-slider');
-  const branchLabelColorEl         = $('branch-label-color');
-  const branchLabelSpacingSlider   = $('branch-label-spacing-slider');
   const branchLabelDpRowEl         = $('branch-label-dp-row');
   const branchLabelDpEl            = $('branch-label-decimal-places');
   const branchLabelColourBy        = $('branch-label-colour-by');
@@ -579,9 +551,6 @@ async function _initCore(root = document) {
   const tipLabelShapeColorEl         = $('tip-label-shape-color');
   const tipLabelShapeColourBy        = $('tip-label-shape-colour-by');
   const tipLabelShapeConfigureRow    = $('tip-label-shape-configure-row');
-  const tipLabelShapeMarginLeftSlider  = $('tip-label-shape-margin-left-slider');
-  const tipLabelShapeSpacingSlider     = $('tip-label-shape-spacing-slider');
-  const tipLabelShapeSizeSlider        = $('tip-label-shape-size-slider');
   const tipLabelShapeDetailEl        = $('tip-label-shape-detail');
   const branchShapeEl                 = $('branch-shape');
   const branchShapeDetailEl           = $('branch-shape-detail');
@@ -722,15 +691,7 @@ async function _initCore(root = document) {
   // Clade highlight controls
   const cladeHighlightColourByEl         = $('clade-highlight-colour-by');
   const cladeHighlightConfigureRow       = $('clade-highlight-configure-row');
-  const cladeHighlightDefaultColourEl    = $('clade-highlight-default-colour');
   const btnPaintHighlight                = $('btn-paint-highlight');
-  const cladeHighlightLeftEdgeEl         = $('clade-highlight-left-edge');
-  const cladeHighlightRightEdgeEl        = $('clade-highlight-right-edge');
-  const cladeHighlightPaddingSlider      = $('clade-highlight-padding');
-  const cladeHighlightRadiusSlider       = $('clade-highlight-radius');
-  const cladeHighlightFillOpacitySlider  = $('clade-highlight-fill-opacity');
-  const cladeHighlightStrokeOpacitySlider = $('clade-highlight-stroke-opacity');
-  const cladeHighlightStrokeWidthSlider  = $('clade-highlight-stroke-width');
   const cladeHighlightListEl             = $('clade-highlight-list');
   const themeSelect            = $('theme-select');
   const btnStoreTheme          = $('btn-store-theme');
@@ -1240,24 +1201,10 @@ async function _initCore(root = document) {
     // Visual / theme properties — included in both theme exports and full settings.
     const themePart = {
       // Core appearance
-      canvasBgColor:    canvasBgColorEl.value,
-      branchColor:      branchColorEl.value,
-      branchWidth:      branchWidthSlider.value,
-      elbowRadius:      elbowRadiusSlider?.value ?? DEFAULT_THEME.elbowRadius,
-      tipLabelFontSize: fontSlider.value,
       typeface:         fontFamilyEl.value,
       typefaceStyle:    fontTypefaceStyleEl?.value || '',
-      tipLabelColor:    labelColorEl.value,
       // Tip shape/size
-      tipShapeSize:     tipSlider.value,
-      tipShapeHaloSize: tipHaloSlider.value,
-      tipShapeColor:    tipShapeColorEl.value,
-      tipShapeBgColor:  tipShapeBgEl.value,
       // Node shape/size
-      nodeShapeSize:    nodeSlider.value,
-      nodeShapeHaloSize: nodeHaloSlider.value,
-      nodeShapeColor:   nodeShapeColorEl.value,
-      nodeShapeBgColor: nodeShapeBgEl.value,
       // Branch shapes colours
       branchShapeColor:  branchShapeColorEl.value,
       branchShapeHaloColor: branchShapeHaloColorEl.value,
@@ -1265,27 +1212,15 @@ async function _initCore(root = document) {
       branchShape3Color: branchShapeExtraColors[1]?.value || '#aaaaaa',
       branchShape4Color: branchShapeExtraColors[2]?.value || '#aaaaaa',
       // Node bars (colour only — width/opacity are in full settings only)
-      nodeBarsColor:    nodeBarsColorEl.value,
       // Hover colours
       // Selected colours
       // Axis appearance
-      axisColor:         axisColorEl.value,
-      axisFontSize:      axisFontSizeSlider.value,
       axisTypefaceKey:   axisTypefaceEl.value,
       axisTypefaceStyle: axisTypefaceStyleEl?.value || '',
-      axisLineWidth:     axisLineWidthSlider.value,
       // Legend appearance
-      legendTextColor:   legendTextColorEl.value,
-      legendFontSize:    legendFontSizeSlider.value,
       legendTypefaceKey: legendTypefaceEl.value,
       legendTypefaceStyle: legendTypefaceStyleEl?.value || '',
       // RTT chart colours
-      rttAxisColor:       rttAxisColorEl.value,
-      rttStatsBgColor:    rttStatsBgColorEl.value,
-      rttStatsTextColor:  rttStatsTextColorEl.value,
-      rttRegressionColor: rttRegressionColorEl.value,
-      rttResidBandColor:       rttResidBandColorEl.value,
-      rttResidBandFillColor:   rttResidBandFillColorEl.value,
     };
 
     // Full settings snapshot — everything above plus state, annotations,
@@ -1312,21 +1247,13 @@ async function _initCore(root = document) {
       annotationPaletteReverses: Object.fromEntries(annotationPaletteReverses),
       annotationScaleModes: Object.fromEntries(annotationScaleModes),
       legendAnnotation:  legendAnnotEl.value,
-      legendSpacing: legendSpacingSlider.value,
       legendDecimalPlaces: legendDpEl.value !== '' ? parseInt(legendDpEl.value) : null,
       legendAnnotation2: legend2AnnotEl.value,
-      legend2Position:   legend2ShowEl.value,
-      legendHeightPct2:  legend2HeightPctSlider.value,
       legendDecimalPlaces2: legend2DpEl.value !== '' ? parseInt(legend2DpEl.value) : null,
       legendAnnotation3: legend3AnnotEl.value,
-      legend3Position:   legend3ShowEl.value,
-      legendHeightPct3:  legend3HeightPctSlider.value,
       legendDecimalPlaces3: legend3DpEl.value !== '' ? parseInt(legend3DpEl.value) : null,
       legendAnnotation4: legend4AnnotEl.value,
-      legend4Position:   legend4ShowEl.value,
-      legendHeightPct4:  legend4HeightPctSlider.value,
       legendDecimalPlaces4: legend4DpEl.value !== '' ? parseInt(legend4DpEl.value) : null,
-      legendHeightPct:   legendHeightPctSlider.value,
       axisShow:           axisShowEl.value,
       axisDateAnnotation: axisDateAnnotEl.value,
       axisDateFormat:     axisDateFmtEl.value,
@@ -1334,66 +1261,28 @@ async function _initCore(root = document) {
       axisMinorInterval:    axisMinorIntervalEl.value,
       axisMajorLabelFormat: axisMajorLabelEl.value,
       axisMinorLabelFormat: axisMinorLabelEl.value,
-      rttXOrigin:         rttXOriginEl.value,
-      rttGridLines:       rttGridLinesEl.value,
-      rttAspectRatio:     rttAspectRatioEl.value,
-      rttStatsFontSize:   rttStatsFontSizeSlider.value,
-      rttRegressionStyle: rttRegressionStyleEl.value,
-      rttRegressionWidth: rttRegressionWidthSlider.value,
-      rttResidBandShow:         rttResidBandShowEl.value,
-      rttResidBandStyle:        rttResidBandStyleEl.value,
-      rttResidBandWidth:        rttResidBandWidthSlider.value,
-      rttResidBandFillOpacity:  rttResidBandFillOpacitySlider.value,
-      rttAxisFontSize:    rttAxisFontSizeSlider.value,
       rttAxisTypefaceKey:    rttAxisFontFamilyEl.value,
       rttAxisTypefaceStyle:  rttAxisTypefaceStyleEl?.value || '',
-      rttAxisLineWidth:   rttAxisLineWidthSlider.value,
-      rttDateFormat:        rttDateFmtEl.value,
       rttMajorInterval:     rttMajorIntervalEl.value,
       rttMinorInterval:     rttMinorIntervalEl.value,
-      rttMajorLabelFormat:  rttMajorLabelEl.value,
-      rttMinorLabelFormat:  rttMinorLabelEl.value,
       nodeBarsEnabled:         nodeBarsShowEl.value,
       nodeBarsExtraEnabled:    nodeBarsExtraShowEls.map(el => el?.value || 'off'),
       nodeBarsClipTo:          nodeBarsClipToEl?.value || 'off',
       nodeBarsExtraClipTo:     nodeBarsExtraClipToEls.map(el => el?.value || 'off'),
-      nodeBarsWidth:           nodeBarsWidthSlider.value,
       nodeBarsExtraWidths:     nodeBarsExtraWidthSliders.map(el => el?.value || '6'),
-      nodeBarsFillOpacity:     nodeBarsFillOpacitySlider.value,
       nodeBarsExtraFillOpacities: nodeBarsExtraFillOpacitySliders.map(el => el?.value || '0.22'),
-      nodeBarsStrokeOpacity:   nodeBarsStrokeOpacitySlider.value,
       nodeBarsExtraStrokeOpacities: nodeBarsExtraStrokeOpacitySliders.map(el => el?.value || '0.55'),
       nodeBarsExtraColors:     nodeBarsExtraColorEls.map(el => el?.value || '#2aa198'),
-      nodeBarsLine:             nodeBarsLineEl.value,
       nodeBarsRange:          nodeBarsRangeEl.value,
-      collapsedCladeOpacity:  collapsedOpacitySlider.value,
-      collapsedCladeShape:    collapsedCladeShapeEl?.value || 'triangle',
-      collapsedCladeSizeBy:   collapsedCladeSizeByEl?.value || 'area',
-      collapsedCladePosition: collapsedCladePositionEl?.value || 'latest',
-      collapsedCladeMaxSize:  collapsedCladeMaxSizeSlider?.value || '30',
-      collapsedCladeSpacingPct: collapsedCladeSpacingSlider?.value || '0',
-      collapsedCladeHaloSize: collapsedCladeHaloSlider?.value ?? '1',
-      collapsedCladeBgColor:  collapsedCladeBgEl?.value,
-      collapsedCladeStrokeWidth: collapsedStrokeWidthSlider.value,
-      collapsedCladeStrokeOpacity: collapsedStrokeOpacitySlider.value,
-      collapsedCladeSpanPct:  collapsedCladeSpanSlider.value,
-      collapsedCladeFontSize: collapsedCladeFontSizeSlider.value,
       rootStemPct:        rootStemPctSlider.value,
       introAnimation:     introAnimationSetting,
       disableAnimations:  disableAnimationsSetting,
       animationTipThreshold: animationTipThresholdSetting,
       tipLabelShow:       tipLabelShow.value,
-      tipLabelAlign:      tipLabelAlignEl.value,
-      tipLabelSpacing:    tipLabelSpacingSlider.value,
       tipLabelsExtra:     [tipLabel2ShowEl.value, tipLabel3ShowEl.value, tipLabel4ShowEl.value],
       tipLabelsExtraLayouts: [tipLabel2LayoutEl.value, tipLabel3LayoutEl.value, tipLabel4LayoutEl.value],
       tipLabelDecimalPlaces:  tipLabelDpEl.value !== '' ? parseInt(tipLabelDpEl.value) : null,
-      tipLabelShape:      tipLabelShapeEl.value,
-      tipLabelShapeColor: tipLabelShapeColorEl.value,
       tipLabelShapeColourBy: tipLabelShapeColourBy.value,
-      tipLabelShapeSize:    tipLabelShapeSizeSlider.value,
-      tipLabelShapeMarginLeft:  tipLabelShapeMarginLeftSlider.value,
-      tipLabelShapeSpacing:     tipLabelShapeSpacingSlider.value,
       tipLabelShapesExtra:        tipLabelShapeExtraEls.map(e => e.value),
       tipLabelShapeExtraColourBys: tipLabelShapeExtraColourBys.map(e => e.value),
       branchShape:                 branchShapeEl?.value || 'off',
@@ -1411,17 +1300,9 @@ async function _initCore(root = document) {
       branchShapesExtraColourBys:  branchShapeExtraColourBys.map(e => e?.value ?? ''),
       branchShapesExtraCountBys:   branchShapeExtraCountBys.map(e => e?.value || ''),
       nodeLabelAnnotation: nodeLabelShowEl.value,
-      nodeLabelPosition:   nodeLabelPositionEl.value,
-      nodeLabelFontSize:   nodeLabelFontSizeSlider.value,
-      nodeLabelColor:      nodeLabelColorEl.value,
-      nodeLabelSpacing:    nodeLabelSpacingSlider.value,
       nodeLabelColourBy:   nodeLabelColourBy.value,
       nodeLabelDecimalPlaces: nodeLabelDpEl.value !== '' ? parseInt(nodeLabelDpEl.value) : null,
       branchLabelAnnotation: branchLabelShowEl.value,
-      branchLabelPosition:   branchLabelPositionEl.value,
-      branchLabelFontSize:   branchLabelFontSizeSlider.value,
-      branchLabelColor:      branchLabelColorEl.value,
-      branchLabelSpacing:    branchLabelSpacingSlider.value,
       branchLabelColourBy:   branchLabelColourBy.value,
       branchLabelDecimalPlaces: branchLabelDpEl.value !== '' ? parseInt(branchLabelDpEl.value) : null,
       mode:             renderer ? renderer._mode : 'nodes',
@@ -1433,14 +1314,6 @@ async function _initCore(root = document) {
       rttStatsBoxCorner:   rttChart?.getStatsBoxCorner() ?? 'tl',
       paletteOpen:         !!root.querySelector('#palette-panel')?.classList.contains('open'),
       palettePinned:       !!root.querySelector('#palette-panel')?.classList.contains('pinned'),
-      cladeHighlightLeftEdge:      cladeHighlightLeftEdgeEl?.value         ?? DEFAULT_SETTINGS.cladeHighlightLeftEdge,
-      cladeHighlightRightEdge:     cladeHighlightRightEdgeEl?.value        ?? DEFAULT_SETTINGS.cladeHighlightRightEdge,
-      cladeHighlightPadding:       cladeHighlightPaddingSlider?.value      ?? DEFAULT_SETTINGS.cladeHighlightPadding,
-      cladeHighlightRadius:        cladeHighlightRadiusSlider?.value       ?? DEFAULT_SETTINGS.cladeHighlightRadius,
-      cladeHighlightStrokeWidth:   cladeHighlightStrokeWidthSlider?.value  ?? '1',
-      cladeHighlightFillOpacity:   cladeHighlightFillOpacitySlider?.value  ?? '0.15',
-      cladeHighlightStrokeOpacity: cladeHighlightStrokeOpacitySlider?.value ?? '0.7',
-      cladeHighlightColour:        cladeHighlightDefaultColourEl?.value    ?? '#ffaa00',
       cladeHighlights:             renderer?.getCladeHighlightsData() ?? [],
       filters:                     filterManager ? JSON.stringify([...filterManager.getAll().values()]) : '[]',
       nodeBarsFilter:              nodeBarsFilterEl?.value     || null,
@@ -1561,45 +1434,13 @@ async function _initCore(root = document) {
         const lbl = labelId && $(labelId);
         if (lbl) lbl.textContent = v;
       };
-      setV(elbowRadiusSlider,   s.elbowRadius,   'elbow-radius-value');
-      setV(axisFontSizeSlider,  s.axisFontSize,  'axis-font-size-value');
-      setV(axisLineWidthSlider, s.axisLineWidth, 'axis-line-width-value');
-      setV(tipLabelAlignEl,     s.tipLabelAlign);
-      setV(rttXOriginEl,         s.rttXOrigin);
-      setV(rttGridLinesEl,       s.rttGridLines);
-      setV(rttAspectRatioEl,     s.rttAspectRatio);
-      setV(rttAxisColorEl,       s.rttAxisColor);
-      setV(rttStatsBgColorEl,    s.rttStatsBgColor);
-      setV(rttStatsTextColorEl,  s.rttStatsTextColor);
-      setV(rttRegressionColorEl, s.rttRegressionColor);
-      setV(rttResidBandShowEl,   s.rttResidBandShow);
       setV(rttAxisFontFamilyEl,  s.rttAxisTypefaceKey);
-      setV(rttDateFmtEl,         s.rttDateFormat);
       if (s.rttMajorInterval || s.rttMinorInterval) {
         setV(rttMajorIntervalEl, s.rttMajorInterval);
         _updateRttMinorOptions(rttMajorIntervalEl.value, s.rttMinorInterval || rttMinorIntervalEl.value);
       }
-      setV(rttMajorLabelEl,      s.rttMajorLabelFormat);
-      setV(rttMinorLabelEl,      s.rttMinorLabelFormat);
-      setV(cladeHighlightDefaultColourEl,     s.cladeHighlightColour);
-      setV(cladeHighlightLeftEdgeEl,          s.cladeHighlightLeftEdge);
-      setV(cladeHighlightRightEdgeEl,         s.cladeHighlightRightEdge);
-      setV(cladeHighlightPaddingSlider,       s.cladeHighlightPadding,       'clade-highlight-padding-value');
-      setV(cladeHighlightRadiusSlider,        s.cladeHighlightRadius,        'clade-highlight-radius-value');
-      setV(cladeHighlightFillOpacitySlider,   s.cladeHighlightFillOpacity,   'clade-highlight-fill-opacity-value');
-      setV(cladeHighlightStrokeOpacitySlider, s.cladeHighlightStrokeOpacity, 'clade-highlight-stroke-opacity-value');
-      setV(cladeHighlightStrokeWidthSlider,   s.cladeHighlightStrokeWidth,   'clade-highlight-stroke-width-value');
     }
-    if (s.canvasBgColor) { canvasBgColorEl.value = s.canvasBgColor; _syncCanvasWrapperBg(s.canvasBgColor); }
-    if (s.branchColor)          branchColorEl.value      = s.branchColor;
-    if (s.branchWidth    != null) {
-      branchWidthSlider.value = s.branchWidth;
-      $('branch-width-value').textContent = s.branchWidth;
-    }
-    if (s.tipLabelFontSize != null) {
-      fontSlider.value = s.tipLabelFontSize;
-      $('font-size-value').textContent = s.tipLabelFontSize;
-    }
+    if (s.canvasBgColor) _syncCanvasWrapperBg(s.canvasBgColor);
     if (s.typeface)              fontFamilyEl.value       = s.typeface;
     if (fontTypefaceStyleEl) {
       _populateStyleSelect(fontFamilyEl.value, fontTypefaceStyleEl, s.typefaceStyle);
@@ -1628,31 +1469,6 @@ async function _initCore(root = document) {
     }
     if (rttAxisTypefaceStyleEl) {
       _populateStyleSelect(rttAxisFontFamilyEl?.value || fontFamilyEl.value, rttAxisTypefaceStyleEl, s.rttAxisTypefaceStyle, true);
-    }
-    if (s.tipLabelColor)         labelColorEl.value       = s.tipLabelColor;
-    if (s.tipShapeSize   != null) {
-      tipSlider.value = s.tipShapeSize;
-      $('tip-size-value').textContent = s.tipShapeSize;
-    }
-    if (s.tipShapeHaloSize != null) {
-      tipHaloSlider.value = s.tipShapeHaloSize;
-      $('tip-halo-value').textContent = s.tipShapeHaloSize;
-    }
-    if (s.tipShapeColor)         tipShapeColorEl.value    = s.tipShapeColor;
-    if (s.tipShapeBgColor)       tipShapeBgEl.value       = s.tipShapeBgColor;
-    if (s.tipLabelShape)         tipLabelShapeEl.value      = s.tipLabelShape;
-    if (s.tipLabelShapeColor)    tipLabelShapeColorEl.value = s.tipLabelShapeColor;
-    if (s.tipLabelShapeMarginLeft != null) {
-      tipLabelShapeMarginLeftSlider.value = s.tipLabelShapeMarginLeft;
-      $('tip-label-shape-margin-left-value').textContent = s.tipLabelShapeMarginLeft;
-    }
-    if (s.tipLabelShapeSpacing != null) {
-      tipLabelShapeSpacingSlider.value = s.tipLabelShapeSpacing;
-      $('tip-label-shape-spacing-value').textContent = s.tipLabelShapeSpacing;
-    }
-    if (s.tipLabelShapeSize != null) {
-      tipLabelShapeSizeSlider.value = s.tipLabelShapeSize;
-      $('tip-label-shape-size-value').textContent = s.tipLabelShapeSize;
     }
     // Extra shapes 2–10 (new array format + backward compat for old tipLabelShape2 key)
     if (Array.isArray(s.tipLabelShapesExtra)) {
@@ -1698,16 +1514,6 @@ async function _initCore(root = document) {
     if (Array.isArray(s.branchShapesExtraCountBys)) {
       s.branchShapesExtraCountBys.forEach((v, i) => { if (branchShapeExtraCountBys[i]) branchShapeExtraCountBys[i].value = v; });
     }
-    if (s.nodeShapeSize  != null) {
-      nodeSlider.value = s.nodeShapeSize;
-      $('node-size-value').textContent = s.nodeShapeSize;
-    }
-    if (s.nodeShapeHaloSize != null) {
-      nodeHaloSlider.value = s.nodeShapeHaloSize;
-      $('node-halo-value').textContent = s.nodeShapeHaloSize;
-    }
-    if (s.nodeShapeColor)        nodeShapeColorEl.value   = s.nodeShapeColor;
-    if (s.nodeShapeBgColor)      nodeShapeBgEl.value      = s.nodeShapeBgColor;
     // Axis non-annotation settings
     if (s.axisShow) axisShowEl.value = (s.axisShow === 'on') ? 'forward' : s.axisShow;
     if (s.axisDateFormat)        axisDateFmtEl.value       = s.axisDateFormat;
@@ -1715,59 +1521,20 @@ async function _initCore(root = document) {
     if (s.axisMinorInterval)     axisMinorIntervalEl.value = s.axisMinorInterval;
     if (s.axisMajorLabelFormat)  axisMajorLabelEl.value   = s.axisMajorLabelFormat;
     if (s.axisMinorLabelFormat)  axisMinorLabelEl.value   = s.axisMinorLabelFormat;
-    if (s.axisColor)             axisColorEl.value        = s.axisColor;
     if (s.axisTypefaceKey)        axisTypefaceEl.value   = s.axisTypefaceKey;
     if (axisTypefaceStyleEl) {
       _populateStyleSelect(axisTypefaceEl?.value || fontFamilyEl.value, axisTypefaceStyleEl, s.axisTypefaceStyle, true);
     }
     // RTT chart appearance — these are theme keys set by applyTheme(); must be
     // re-applied here so that saved/init values win over the theme defaults.
-    if (s.rttStatsFontSize != null) { rttStatsFontSizeSlider.value = s.rttStatsFontSize; $('rtt-stats-font-size-value').textContent = s.rttStatsFontSize; }
-    if (s.rttAxisFontSize  != null) { rttAxisFontSizeSlider.value  = s.rttAxisFontSize;  $('rtt-axis-font-size-value').textContent  = s.rttAxisFontSize;  }
-    if (s.rttAxisLineWidth != null) { rttAxisLineWidthSlider.value = s.rttAxisLineWidth; $('rtt-axis-line-width-value').textContent = s.rttAxisLineWidth; }
-    if (s.rttRegressionStyle) rttRegressionStyleEl.value = s.rttRegressionStyle;
-    if (s.rttRegressionWidth != null) { rttRegressionWidthSlider.value = s.rttRegressionWidth; $('rtt-regression-width-value').textContent = s.rttRegressionWidth; }
-    if (s.rttResidBandColor)       rttResidBandColorEl.value       = s.rttResidBandColor;
-    if (s.rttResidBandFillColor)   rttResidBandFillColorEl.value   = s.rttResidBandFillColor;
-    if (s.rttResidBandStyle)       rttResidBandStyleEl.value       = s.rttResidBandStyle;
-    if (s.rttResidBandWidth      != null) { rttResidBandWidthSlider.value       = s.rttResidBandWidth;       $('rtt-resid-band-width-value').textContent       = s.rttResidBandWidth; }
-    if (s.rttResidBandFillOpacity != null) { rttResidBandFillOpacitySlider.value = s.rttResidBandFillOpacity; $('rtt-resid-band-fill-opacity-value').textContent = s.rttResidBandFillOpacity; }
-    if (s.legendTextColor) legendTextColorEl.value = s.legendTextColor;
-    if (s.legendFontSize != null) {
-      legendFontSizeSlider.value = s.legendFontSize;
-      $('legend-font-size-value').textContent = s.legendFontSize;
-    }
-    if (s.legendSpacing != null) {
-      legendSpacingSlider.value = s.legendSpacing;
-      $('legend-spacing-value').textContent = s.legendSpacing;
-    }
-    if (s.legendHeightPct != null) {
-      legendHeightPctSlider.value = s.legendHeightPct;
-      $('legend-height-pct-value').textContent = s.legendHeightPct + '%';
-    }
     if (s.legendDecimalPlaces != null && legendDpEl) legendDpEl.value = String(s.legendDecimalPlaces);
     if (s.legendTypefaceKey)     legendTypefaceEl.value = s.legendTypefaceKey;
     else if (s.legendFontFamily) legendTypefaceEl.value = s.legendFontFamily; // bwc
     if (legendTypefaceStyleEl) {
       _populateStyleSelect(legendTypefaceEl?.value || fontFamilyEl.value, legendTypefaceStyleEl, s.legendTypefaceStyle ?? s.legendFontStyle, true);
     }
-    if (s.legend2Position)        legend2ShowEl.value      = s.legend2Position;
-    if (s.legendHeightPct2 != null) {
-      legend2HeightPctSlider.value = s.legendHeightPct2;
-      $('legend2-height-pct-value').textContent = s.legendHeightPct2 + '%';
-    }
     if (s.legendDecimalPlaces2 != null && legend2DpEl) legend2DpEl.value = String(s.legendDecimalPlaces2);
-    if (s.legend3Position)        legend3ShowEl.value      = s.legend3Position;
-    if (s.legendHeightPct3 != null) {
-      legend3HeightPctSlider.value = s.legendHeightPct3;
-      $('legend3-height-pct-value').textContent = s.legendHeightPct3 + '%';
-    }
     if (s.legendDecimalPlaces3 != null && legend3DpEl) legend3DpEl.value = String(s.legendDecimalPlaces3);
-    if (s.legend4Position)        legend4ShowEl.value      = s.legend4Position;
-    if (s.legendHeightPct4 != null) {
-      legend4HeightPctSlider.value = s.legendHeightPct4;
-      $('legend4-height-pct-value').textContent = s.legendHeightPct4 + '%';
-    }
     if (s.legendDecimalPlaces4 != null && legend4DpEl) legend4DpEl.value = String(s.legendDecimalPlaces4);
     // Note: legendAnnotation2/3/4 are annotation-dependent and restored later in loadTree.
     // Node bars settings
@@ -1783,15 +1550,10 @@ async function _initCore(root = document) {
         if (el && s.nodeBarsExtraClipTo[i]) el.value = s.nodeBarsExtraClipTo[i];
       });
     }
-    if (s.nodeBarsColor)    nodeBarsColorEl.value = s.nodeBarsColor;
     if (Array.isArray(s.nodeBarsExtraColors)) {
       nodeBarsExtraColorEls.forEach((el, i) => {
         if (el && s.nodeBarsExtraColors[i]) el.value = s.nodeBarsExtraColors[i];
       });
-    }
-    if (s.nodeBarsWidth != null) {
-      nodeBarsWidthSlider.value = s.nodeBarsWidth;
-      $('node-bars-width-value').textContent = s.nodeBarsWidth;
     }
     if (Array.isArray(s.nodeBarsExtraWidths)) {
       nodeBarsExtraWidthSliders.forEach((el, i) => {
@@ -1803,10 +1565,6 @@ async function _initCore(root = document) {
         }
       });
     }
-    if (s.nodeBarsFillOpacity != null) {
-      nodeBarsFillOpacitySlider.value = s.nodeBarsFillOpacity;
-      $('node-bars-fill-opacity-value').textContent = s.nodeBarsFillOpacity;
-    }
     if (Array.isArray(s.nodeBarsExtraFillOpacities)) {
       nodeBarsExtraFillOpacitySliders.forEach((el, i) => {
         const v = s.nodeBarsExtraFillOpacities[i];
@@ -1816,10 +1574,6 @@ async function _initCore(root = document) {
           if (out) out.textContent = String(v);
         }
       });
-    }
-    if (s.nodeBarsStrokeOpacity != null) {
-      nodeBarsStrokeOpacitySlider.value = s.nodeBarsStrokeOpacity;
-      $('node-bars-stroke-opacity-value').textContent = s.nodeBarsStrokeOpacity;
     }
     if (Array.isArray(s.nodeBarsExtraStrokeOpacities)) {
       nodeBarsExtraStrokeOpacitySliders.forEach((el, i) => {
@@ -1831,45 +1585,8 @@ async function _initCore(root = document) {
         }
       });
     }
-    if (s.nodeBarsLine) nodeBarsLineEl.value = s.nodeBarsLine;
     if (s.nodeBarsRange)  nodeBarsRangeEl.value  = s.nodeBarsRange;
-    if (collapsedCladeShapeEl && s.collapsedCladeShape) collapsedCladeShapeEl.value = s.collapsedCladeShape;
-    if (collapsedCladeSizeByEl && s.collapsedCladeSizeBy) collapsedCladeSizeByEl.value = s.collapsedCladeSizeBy;
-    if (collapsedCladePositionEl && s.collapsedCladePosition) collapsedCladePositionEl.value = s.collapsedCladePosition;
-    if (collapsedCladeMaxSizeSlider && s.collapsedCladeMaxSize != null) {
-      collapsedCladeMaxSizeSlider.value = s.collapsedCladeMaxSize;
-      $('collapsed-clade-max-size-value').textContent = s.collapsedCladeMaxSize;
-    }
-    if (collapsedCladeSpacingSlider && s.collapsedCladeSpacingPct != null) {
-      collapsedCladeSpacingSlider.value = s.collapsedCladeSpacingPct;
-      $('collapsed-clade-spacing-value').textContent = collapsedCladeSpacingSlider.value + '%';
-    }
-    if (collapsedCladeHaloSlider && s.collapsedCladeHaloSize != null) {
-      collapsedCladeHaloSlider.value = s.collapsedCladeHaloSize;
-      $('collapsed-clade-halo-value').textContent = s.collapsedCladeHaloSize;
-    }
-    if (collapsedCladeBgEl && s.collapsedCladeBgColor) collapsedCladeBgEl.value = s.collapsedCladeBgColor;
     _syncCollapsedShapeRows();
-    if (s.collapsedCladeOpacity != null) {
-      collapsedOpacitySlider.value = s.collapsedCladeOpacity;
-      $('collapsed-opacity-value').textContent = s.collapsedCladeOpacity;
-    }
-    if (s.collapsedCladeStrokeWidth != null) {
-      collapsedStrokeWidthSlider.value = s.collapsedCladeStrokeWidth;
-      $('collapsed-stroke-width-value').textContent = s.collapsedCladeStrokeWidth;
-    }
-    if (s.collapsedCladeStrokeOpacity != null) {
-      collapsedStrokeOpacitySlider.value = s.collapsedCladeStrokeOpacity;
-      $('collapsed-stroke-opacity-value').textContent = s.collapsedCladeStrokeOpacity;
-    }
-    if (s.collapsedCladeSpanPct != null) {
-      collapsedCladeSpanSlider.value = s.collapsedCladeSpanPct;
-      $('collapsed-clade-span-value').textContent = collapsedCladeSpanSlider.value + '%';
-    }
-    if (s.collapsedCladeFontSize != null) {
-      collapsedCladeFontSizeSlider.value = s.collapsedCladeFontSize;
-      $('collapsed-clade-font-size-value').textContent = s.collapsedCladeFontSize;
-    }
     if (s.rootStemPct != null) {
       rootStemPctSlider.value = s.rootStemPct;
       $('root-stem-pct-value').textContent = s.rootStemPct + '%';
@@ -1889,20 +1606,6 @@ async function _initCore(root = document) {
       animationTipThresholdSetting = Number.isFinite(n) && n >= 0 ? n : 0;
     }
     // Node label settings (annotation-dependent: nodeLabelAnnotation is applied later in loadTree)
-    if (s.nodeLabelPosition)  nodeLabelPositionEl.value   = s.nodeLabelPosition;
-    if (s.nodeLabelFontSize != null) {
-      nodeLabelFontSizeSlider.value = s.nodeLabelFontSize;
-      $('node-label-font-size-value').textContent = s.nodeLabelFontSize;
-    }
-    if (s.nodeLabelColor)     nodeLabelColorEl.value      = s.nodeLabelColor;
-    if (s.nodeLabelSpacing != null) {
-      nodeLabelSpacingSlider.value = s.nodeLabelSpacing;
-      $('node-label-spacing-value').textContent = s.nodeLabelSpacing;
-    }
-    if (s.tipLabelSpacing != null) {
-      tipLabelSpacingSlider.value = s.tipLabelSpacing;
-      $('tip-label-spacing-value').textContent = s.tipLabelSpacing;
-    }
     if (Array.isArray(s.tipLabelsExtra)) {
       [tipLabel2ShowEl, tipLabel3ShowEl, tipLabel4ShowEl].forEach((el, i) => {
         if (el && s.tipLabelsExtra[i]) el.value = s.tipLabelsExtra[i];
@@ -1915,16 +1618,6 @@ async function _initCore(root = document) {
     }
     if (s.tipLabelDecimalPlaces  != null && tipLabelDpEl)  tipLabelDpEl.value  = String(s.tipLabelDecimalPlaces);
     if (s.nodeLabelDecimalPlaces != null && nodeLabelDpEl) nodeLabelDpEl.value = String(s.nodeLabelDecimalPlaces);
-    if (s.branchLabelPosition)    branchLabelPositionEl.value   = s.branchLabelPosition;
-    if (s.branchLabelFontSize != null) {
-      branchLabelFontSizeSlider.value = s.branchLabelFontSize;
-      $('branch-label-font-size-value').textContent = s.branchLabelFontSize;
-    }
-    if (s.branchLabelColor)     branchLabelColorEl.value      = s.branchLabelColor;
-    if (s.branchLabelSpacing != null) {
-      branchLabelSpacingSlider.value = s.branchLabelSpacing;
-      $('branch-label-spacing-value').textContent = s.branchLabelSpacing;
-    }
     if (s.branchLabelDecimalPlaces != null && branchLabelDpEl) branchLabelDpEl.value = String(s.branchLabelDecimalPlaces);
     if (s.paintColour) paintColourPickerEl.value = s.paintColour;
     // Set themeSelect to the stored theme name (or 'custom' if not known).
@@ -1964,6 +1657,8 @@ async function _initCore(root = document) {
 
     // Apply the default theme (hydrates all visual DOM controls + renderer).
     applyTheme(themeManager.defaultTheme);
+    // Table settings that are not part of a theme go back to DEFAULT_SETTINGS.
+    settings.applyDefaults(DEFAULT_SETTINGS);
 
     // Reset colour-by dropdowns, legend, and axis controls.
     tipColourBy.value        = '';
@@ -1972,22 +1667,12 @@ async function _initCore(root = document) {
     labelColourBy.value      = '';
     tipLabelShow.value       = DEFAULT_SETTINGS.tipLabelShow;
     tipLabelControlsEl.style.display = '';
-    tipLabelAlignEl.value    = DEFAULT_SETTINGS.tipLabelAlign;
     legendAnnotEl.value      = '';
     legend2AnnotEl.value     = '';
-    legend2ShowEl.value      = DEFAULT_SETTINGS.legend2Position;
-    legend2HeightPctSlider.value = DEFAULT_SETTINGS.legendHeightPct2;
-    $('legend2-height-pct-value').textContent = DEFAULT_SETTINGS.legendHeightPct2 + '%';
     if (legend2DpEl) legend2DpEl.value = '';
     legend3AnnotEl.value     = '';
-    legend3ShowEl.value      = DEFAULT_SETTINGS.legend3Position;
-    legend3HeightPctSlider.value = DEFAULT_SETTINGS.legendHeightPct3;
-    $('legend3-height-pct-value').textContent = DEFAULT_SETTINGS.legendHeightPct3 + '%';
     if (legend3DpEl) legend3DpEl.value = '';
     legend4AnnotEl.value     = '';
-    legend4ShowEl.value      = DEFAULT_SETTINGS.legend4Position;
-    legend4HeightPctSlider.value = DEFAULT_SETTINGS.legendHeightPct4;
-    $('legend4-height-pct-value').textContent = DEFAULT_SETTINGS.legendHeightPct4 + '%';
     if (legendDpEl) legendDpEl.value = '';
     if (legend4DpEl) legend4DpEl.value = '';
     // legendTextColor is set by applyTheme(defaultTheme) above — do not override with a hardcoded default.
@@ -2008,15 +1693,8 @@ async function _initCore(root = document) {
     }
     _updateMinorOptions(DEFAULT_SETTINGS.axisMajorInterval, DEFAULT_SETTINGS.axisMinorInterval);
     // RTT date/interval controls — visual RTT appearance is set by applyTheme(defaultTheme) above.
-    rttXOriginEl.value       = DEFAULT_SETTINGS.rttXOrigin;
-    rttGridLinesEl.value     = DEFAULT_SETTINGS.rttGridLines;
-    rttAspectRatioEl.value   = DEFAULT_SETTINGS.rttAspectRatio;
-    rttDateFmtEl.value       = DEFAULT_SETTINGS.rttDateFormat;
-    rttResidBandShowEl.value = DEFAULT_SETTINGS.rttResidBandShow;
     rttMajorIntervalEl.value = DEFAULT_SETTINGS.rttMajorInterval;
     _updateRttMinorOptions(DEFAULT_SETTINGS.rttMajorInterval, DEFAULT_SETTINGS.rttMinorInterval);
-    rttMajorLabelEl.value    = DEFAULT_SETTINGS.rttMajorLabelFormat;
-    rttMinorLabelEl.value    = DEFAULT_SETTINGS.rttMinorLabelFormat;
     nodeBarsShowEl.value  = DEFAULT_SETTINGS.nodeBarsEnabled;
     nodeBarsExtraShowEls.forEach((el, i) => {
       if (el) el.value = DEFAULT_SETTINGS.nodeBarsExtraEnabled?.[i] ?? 'off';
@@ -2025,7 +1703,6 @@ async function _initCore(root = document) {
     nodeBarsExtraClipToEls.forEach((el, i) => {
       if (el) el.value = DEFAULT_SETTINGS.nodeBarsExtraClipTo?.[i] ?? 'off';
     });
-    nodeBarsLineEl.value = DEFAULT_SETTINGS.nodeBarsLine;
     nodeBarsRangeEl.value  = DEFAULT_SETTINGS.nodeBarsRange;
     nodeBarsExtraWidthSliders.forEach((el, i) => {
       const v = DEFAULT_SETTINGS.nodeBarsExtraWidths?.[i] ?? '6';
@@ -2048,38 +1725,18 @@ async function _initCore(root = document) {
       const out = $(`node-bars-${i + 2}-stroke-opacity-value`);
       if (out) out.textContent = v;
     });
-    cladeHighlightLeftEdgeEl.value  = DEFAULT_SETTINGS.cladeHighlightLeftEdge;
-    cladeHighlightRightEdgeEl.value = DEFAULT_SETTINGS.cladeHighlightRightEdge;
-    cladeHighlightPaddingSlider.value = DEFAULT_SETTINGS.cladeHighlightPadding;
-    $('clade-highlight-padding-value').textContent = DEFAULT_SETTINGS.cladeHighlightPadding;
-    cladeHighlightRadiusSlider.value  = DEFAULT_SETTINGS.cladeHighlightRadius;
-    $('clade-highlight-radius-value').textContent  = DEFAULT_SETTINGS.cladeHighlightRadius;
-    legendHeightPctSlider.value = DEFAULT_SETTINGS.legendHeightPct;
-    $('legend-height-pct-value').textContent = DEFAULT_SETTINGS.legendHeightPct + '%';
-    legendSpacingSlider.value = DEFAULT_SETTINGS.legendSpacing;
-    $('legend-spacing-value').textContent = DEFAULT_SETTINGS.legendSpacing;
     rootStemPctSlider.value = DEFAULT_SETTINGS.rootStemPct ?? '0';
     $('root-stem-pct-value').textContent = (DEFAULT_SETTINGS.rootStemPct ?? '0') + '%';
     nodeLabelShowEl.value     = DEFAULT_SETTINGS.nodeLabelAnnotation;
     branchLabelShowEl.value   = DEFAULT_SETTINGS.branchLabelAnnotation;
     if (nodeLabelColourBy)   nodeLabelColourBy.value   = '';
     if (branchLabelColourBy) branchLabelColourBy.value = '';
-    nodeLabelPositionEl.value = DEFAULT_SETTINGS.nodeLabelPosition;
     if (tipLabelTypefaceEl)            tipLabelTypefaceEl.value = '';
     _populateStyleSelect(fontFamilyEl.value, typefaceStyleEl, '', true);
-    tipLabelSpacingSlider.value = DEFAULT_SETTINGS.tipLabelSpacing;
-    $('tip-label-spacing-value').textContent = DEFAULT_SETTINGS.tipLabelSpacing;
     if (tipLabelDpEl)    tipLabelDpEl.value    = '';
     if (nodeLabelDpEl)   nodeLabelDpEl.value   = '';
-    tipLabelShapeEl.value        = DEFAULT_SETTINGS.tipLabelShape;
     tipLabelShapeColorEl.value   = '#aaaaaa';
     tipLabelShapeColourBy.value  = '';
-    tipLabelShapeMarginLeftSlider.value  = DEFAULT_SETTINGS.tipLabelShapeMarginLeft;
-    $('tip-label-shape-margin-left-value').textContent  = DEFAULT_SETTINGS.tipLabelShapeMarginLeft;
-    tipLabelShapeSpacingSlider.value = DEFAULT_SETTINGS.tipLabelShapeSpacing;
-    $('tip-label-shape-spacing-value').textContent = DEFAULT_SETTINGS.tipLabelShapeSpacing;
-    tipLabelShapeSizeSlider.value = DEFAULT_SETTINGS.tipLabelShapeSize;
-    $('tip-label-shape-size-value').textContent = DEFAULT_SETTINGS.tipLabelShapeSize;
     tipLabelShapeExtraEls.forEach(e => { e.value = 'off'; });
     tipLabelShapeExtraColourBys.forEach(e => { e.value = ''; });
     if (branchShapeEl) branchShapeEl.value = DEFAULT_SETTINGS.branchShape;
@@ -2306,21 +1963,7 @@ async function _initCore(root = document) {
   function _buildRendererSettings() {
     return {
       ...settings.rendererSettings(),
-      bgColor:          canvasBgColorEl.value,
-      branchColor:      branchColorEl.value,
       branchColourBy:   branchColourBy?.value || null,
-      branchWidth:      parseFloat(branchWidthSlider.value),
-      elbowRadius:      parseFloat(elbowRadiusSlider?.value ?? DEFAULT_THEME.elbowRadius),
-      tipLabelFontSize: parseInt(fontSlider.value),
-      tipRadius:        parseInt(tipSlider.value),
-      tipShapeHaloSize: parseInt(tipHaloSlider.value),
-      tipShapeColor:    tipShapeColorEl.value,
-      tipShapeBgColor:  tipShapeBgEl.value,
-      nodeRadius:       parseInt(nodeSlider.value),
-      nodeShapeHaloSize: parseInt(nodeHaloSlider.value),
-      nodeShapeColor:   nodeShapeColorEl.value,
-      nodeShapeBgColor: nodeShapeBgEl.value,
-      tipLabelColor:    labelColorEl.value,
       rootStubLength:   parseFloat(DEFAULT_SETTINGS.rootStubLength),
       rootStemPct:      parseFloat(rootStemPctSlider.value),
       nodeBarsEnabled:    nodeBarsShowEl.value !== 'off',
@@ -2328,28 +1971,13 @@ async function _initCore(root = document) {
       nodeBarsExtraHpdKeys: nodeBarsExtraShowEls.map(el => (el?.value && el.value !== 'off') ? el.value : null),
       nodeBarsClipTo: nodeBarsClipToEl?.value && nodeBarsClipToEl.value !== 'off' ? nodeBarsClipToEl.value : null,
       nodeBarsExtraClipTo: nodeBarsExtraClipToEls.map(el => (el?.value && el.value !== 'off') ? el.value : null),
-      nodeBarsColor:      nodeBarsColorEl.value,
       nodeBarsExtraColors: nodeBarsExtraColorEls.map(el => el?.value || '#2aa198'),
-      nodeBarsWidth:      parseInt(nodeBarsWidthSlider.value),
       nodeBarsExtraWidths: nodeBarsExtraWidthSliders.map(el => parseInt(el?.value ?? '6')),
-      nodeBarsFillOpacity:   parseFloat(nodeBarsFillOpacitySlider.value),
       nodeBarsExtraFillOpacities: nodeBarsExtraFillOpacitySliders.map(el => parseFloat(el?.value ?? '0.22')),
-      nodeBarsStrokeOpacity: parseFloat(nodeBarsStrokeOpacitySlider.value),
       nodeBarsExtraStrokeOpacities: nodeBarsExtraStrokeOpacitySliders.map(el => parseFloat(el?.value ?? '0.55')),
-      nodeBarsLine: nodeBarsLineEl.value,
       nodeBarsRange:  nodeBarsRangeEl.value  === 'on',
-      collapsedCladeOpacity:  parseFloat(collapsedOpacitySlider.value),
-      collapsedCladeShape:    collapsedCladeShapeEl?.value || 'triangle',
-      collapsedCladeSizeBy:   collapsedCladeSizeByEl?.value || 'area',
-      collapsedCladePosition: collapsedCladePositionEl?.value || 'latest',
-      collapsedCladeMaxSize:  parseInt(collapsedCladeMaxSizeSlider?.value ?? '30') || 30,
       collapsedCladeSpacing:  (parseInt(collapsedCladeSpacingSlider?.value ?? '0') || 0) / 100,
-      collapsedCladeHaloSize: parseInt(collapsedCladeHaloSlider?.value ?? '1') || 0,
-      collapsedCladeBgColor:  collapsedCladeBgEl?.value || null,
-      collapsedCladeStrokeWidth: parseFloat(collapsedStrokeWidthSlider.value),
-      collapsedCladeStrokeOpacity: parseFloat(collapsedStrokeOpacitySlider.value),
       collapsedCladeSpan:     _collapsedSpanFraction(),
-      collapsedCladeFontSize: parseInt(collapsedCladeFontSizeSlider.value),
       collapsedCladeTypefaceKey:   collapsedCladeTypefaceEl?.value   || null,
       collapsedCladeTypefaceStyle: collapsedCladeTypefaceStyleEl?.value || null,
       clampNegativeBranches: false,
@@ -2359,13 +1987,7 @@ async function _initCore(root = document) {
       tipLabelAnnotation: _isTipNameValue(tipLabelShow.value) ? null
                         : tipLabelShow.value === 'off'   ? null
                         : tipLabelShow.value,
-      tipLabelAlign:      tipLabelAlignEl.value,
       tipLabelDecimalPlaces:  tipLabelDpEl.value !== '' ? parseInt(tipLabelDpEl.value) : null,
-      tipLabelShape:           tipLabelShapeEl.value,
-      tipLabelShapeColor:      tipLabelShapeColorEl.value,
-      tipLabelShapeSize:        parseInt(tipLabelShapeSizeSlider.value),
-      tipLabelShapeMarginLeft:  parseInt(tipLabelShapeMarginLeftSlider.value),
-      tipLabelShapeSpacing:     parseInt(tipLabelShapeSpacingSlider.value),
       tipLabelShapesExtra:      tipLabelShapeExtraEls.map(e => e.value),
       branchShape:              branchShapeEl?.value || 'off',
       branchShapeHeightPct:     parseInt(branchShapeHeightSlider?.value ?? DEFAULT_SETTINGS.branchShapeHeightPct),
@@ -2384,19 +2006,10 @@ async function _initCore(root = document) {
       tipLabelTypefaceKey:   tipLabelTypefaceEl?.value || null,
       tipLabelTypefaceStyle: typefaceStyleEl?.value   || null,
       nodeLabelAnnotation: nodeLabelShowEl.value || null,
-      nodeLabelPosition:   nodeLabelPositionEl.value,
-      nodeLabelFontSize:   parseInt(nodeLabelFontSizeSlider.value),
-      nodeLabelColor:      nodeLabelColorEl.value,
-      nodeLabelSpacing:    parseInt(nodeLabelSpacingSlider.value),
       nodeLabelTypefaceKey:   nodeLabelTypefaceEl?.value   || null,
       nodeLabelTypefaceStyle: nodeLabelTypefaceStyleEl?.value || null,
-      tipLabelSpacing:     parseInt(tipLabelSpacingSlider.value),
       nodeLabelDecimalPlaces: nodeLabelDpEl.value !== '' ? parseInt(nodeLabelDpEl.value) : null,
       branchLabelAnnotation: branchLabelShowEl.value || null,
-      branchLabelPosition:   branchLabelPositionEl.value,
-      branchLabelFontSize:   parseInt(branchLabelFontSizeSlider.value),
-      branchLabelColor:      branchLabelColorEl.value,
-      branchLabelSpacing:    parseInt(branchLabelSpacingSlider.value),
       branchLabelTypefaceKey:   branchLabelTypefaceEl?.value   || null,
       branchLabelTypefaceStyle: branchLabelTypefaceStyleEl?.value || null,
       branchLabelDecimalPlaces: branchLabelDpEl.value !== '' ? parseInt(branchLabelDpEl.value) : null,
@@ -2405,14 +2018,6 @@ async function _initCore(root = document) {
       introAnimation:      introAnimationSetting,
       disableAnimations:   disableAnimationsSetting,
       animationTipThreshold: animationTipThresholdSetting,
-      cladeHighlightLeftEdge:      cladeHighlightLeftEdgeEl?.value ?? DEFAULT_SETTINGS.cladeHighlightLeftEdge,
-      cladeHighlightRightEdge:     cladeHighlightRightEdgeEl?.value ?? DEFAULT_SETTINGS.cladeHighlightRightEdge,
-      cladeHighlightPadding:       parseFloat(cladeHighlightPaddingSlider?.value ?? DEFAULT_SETTINGS.cladeHighlightPadding),
-      cladeHighlightRadius:        parseFloat(cladeHighlightRadiusSlider?.value ?? DEFAULT_SETTINGS.cladeHighlightRadius),
-      cladeHighlightStrokeWidth:   parseFloat(cladeHighlightStrokeWidthSlider?.value ?? '1'),
-      cladeHighlightFillOpacity:   parseFloat(cladeHighlightFillOpacitySlider?.value ?? '0.15'),
-      cladeHighlightStrokeOpacity: parseFloat(cladeHighlightStrokeOpacitySlider?.value ?? '0.7'),
-      cladeHighlightColour:        cladeHighlightDefaultColourEl?.value ?? '#ffaa00',
       _filterDefinitions:          filterManager?.getAll() ?? new Map(),
       nodeBarsFilter:              nodeBarsFilterEl?.value     || null,
       nodeLabelsFilter:            nodeLabelsFilterEl?.value   || null,
@@ -2505,45 +2110,12 @@ async function _initCore(root = document) {
     if (!themeManager.registry.has(name)) return;
     // Resolve full theme by walking the inherit chain from DEFAULT_THEME downward.
     const t = _resolveTheme(name);
+    // Every table setting that belongs to a theme (settings-table.js).
     settings.apply(t, { themeOnly: true });
-    canvasBgColorEl.value   = t.canvasBgColor;
     _syncCanvasWrapperBg(t.canvasBgColor);
-    branchColorEl.value     = t.branchColor;
-    branchWidthSlider.value = t.branchWidth;
-    $('branch-width-value').textContent = t.branchWidth;
-    if (t.elbowRadius != null && elbowRadiusSlider) {
-      elbowRadiusSlider.value = t.elbowRadius;
-      $('elbow-radius-value').textContent = t.elbowRadius;
-    }
-    fontSlider.value        = t.tipLabelFontSize;
-    $('font-size-value').textContent    = t.tipLabelFontSize;
-    labelColorEl.value         = t.tipLabelColor;
-    tipSlider.value         = t.tipShapeSize;
-    $('tip-size-value').textContent     = t.tipShapeSize;
-    tipHaloSlider.value     = t.tipShapeHaloSize;
-    $('tip-halo-value').textContent     = t.tipShapeHaloSize;
-    tipShapeColorEl.value   = t.tipShapeColor;
-    tipShapeBgEl.value      = t.tipShapeBgColor;
-    nodeSlider.value        = t.nodeShapeSize;
-    $('node-size-value').textContent    = t.nodeShapeSize;
-    nodeHaloSlider.value    = t.nodeShapeHaloSize;
-    $('node-halo-value').textContent    = t.nodeShapeHaloSize;
-    nodeShapeColorEl.value  = t.nodeShapeColor;
-    nodeShapeBgEl.value     = t.nodeShapeBgColor;
-    // Hover state
-    // Selected state
-    // Axis style
-    axisColorEl.value         = t.axisColor;
-    axisFontSizeSlider.value  = t.axisFontSize;  $('axis-font-size-value').textContent  = t.axisFontSize;
-    axisLineWidthSlider.value = t.axisLineWidth; $('axis-line-width-value').textContent = t.axisLineWidth;
+    // Typefaces: each key select, then its style select (whose options depend on the key).
     axisTypefaceEl.value    = t.axisTypefaceKey;
-    // Legend style
-    legendFontSizeSlider.value = t.legendFontSize; $('legend-font-size-value').textContent = t.legendFontSize;
     legendTypefaceEl.value   = t.legendTypefaceKey ?? t.legendFontFamily ?? ''; // bwc
-    nodeBarsColorEl.value = t.nodeBarsColor;
-    // legendTextColor falls back to tipLabelColor for themes that don't define it explicitly.
-    const legendColor = t.legendTextColor || t.tipLabelColor;
-    legendTextColorEl.value = legendColor;
     fontFamilyEl.value = t.typeface;
     // Populate typeface style selects for the new theme
     const _themeStyle = t.typefaceStyle ?? TYPEFACES[fontFamilyEl.value]?.defaultStyle ?? 'Regular';
@@ -2561,61 +2133,21 @@ async function _initCore(root = document) {
     // Collapsed clade typeface (now a theme property)
     if (collapsedCladeTypefaceEl) collapsedCladeTypefaceEl.value = t.collapsedCladeTypefaceKey || '';
     _populateStyleSelect(collapsedCladeTypefaceEl?.value || fontFamilyEl.value, collapsedCladeTypefaceStyleEl, t.collapsedCladeTypefaceStyle || '', true);
-    tipLabelShapeColorEl.value  = t.tipLabelShapeColor  || t.tipShapeColor;
     if (branchShapeColorEl) branchShapeColorEl.value = t.branchShapeColor || '#aaaaaa';
     if (branchShapeHaloColorEl) branchShapeHaloColorEl.value = t.branchShapeHaloColor || '#02292e';
     if (branchShapeExtraColors[0]) branchShapeExtraColors[0].value = t.branchShape2Color || '#aaaaaa';
     if (branchShapeExtraColors[1]) branchShapeExtraColors[1].value = t.branchShape3Color || '#aaaaaa';
     if (branchShapeExtraColors[2]) branchShapeExtraColors[2].value = t.branchShape4Color || '#aaaaaa';
-    // RTT plot colours — rttAxisColor and rttRegressionColor default to '' (inherit)
-    if (t.rttAxisColor)       rttAxisColorEl.value       = t.rttAxisColor;
-    rttStatsBgColorEl.value    = t.rttStatsBgColor;
-    rttStatsTextColorEl.value  = t.rttStatsTextColor;
-    if (t.rttRegressionColor) rttRegressionColorEl.value = t.rttRegressionColor;
-    // Node labels appearance
-    nodeLabelFontSizeSlider.value = t.nodeLabelFontSize; $('node-label-font-size-value').textContent = t.nodeLabelFontSize;
-    nodeLabelColorEl.value        = t.nodeLabelColor;
-    nodeLabelSpacingSlider.value  = t.nodeLabelSpacing;  $('node-label-spacing-value').textContent   = t.nodeLabelSpacing;
-    // Branch labels appearance
     if (branchLabelTypefaceEl) branchLabelTypefaceEl.value = t.branchLabelTypefaceKey || '';
     _populateStyleSelect(branchLabelTypefaceEl?.value || fontFamilyEl.value, branchLabelTypefaceStyleEl, t.branchLabelTypefaceStyle || '', true);
-    branchLabelFontSizeSlider.value = t.branchLabelFontSize; $('branch-label-font-size-value').textContent = t.branchLabelFontSize;
-    branchLabelColorEl.value        = t.branchLabelColor;
-    branchLabelSpacingSlider.value  = t.branchLabelSpacing;  $('branch-label-spacing-value').textContent   = t.branchLabelSpacing;
-    // Node bars appearance
-    nodeBarsWidthSlider.value         = t.nodeBarsWidth;         $('node-bars-width-value').textContent          = t.nodeBarsWidth;
-    nodeBarsFillOpacitySlider.value   = t.nodeBarsFillOpacity;   $('node-bars-fill-opacity-value').textContent   = t.nodeBarsFillOpacity;
-    nodeBarsStrokeOpacitySlider.value = t.nodeBarsStrokeOpacity; $('node-bars-stroke-opacity-value').textContent = t.nodeBarsStrokeOpacity;
-    // Clade highlights appearance
     // Paint brush / toolbar colour picker
     paintColourPickerEl.value = t.paintColour;
-    if (cladeHighlightDefaultColourEl)    cladeHighlightDefaultColourEl.value    = t.cladeHighlightColour;
-    if (cladeHighlightStrokeWidthSlider)  { cladeHighlightStrokeWidthSlider.value  = t.cladeHighlightStrokeWidth;  $('clade-highlight-stroke-width-value')  && ($('clade-highlight-stroke-width-value').textContent  = t.cladeHighlightStrokeWidth);  }
-    if (cladeHighlightFillOpacitySlider)  { cladeHighlightFillOpacitySlider.value  = t.cladeHighlightFillOpacity;  $('clade-highlight-fill-opacity-value')  && ($('clade-highlight-fill-opacity-value').textContent  = t.cladeHighlightFillOpacity);  }
-    if (cladeHighlightStrokeOpacitySlider){ cladeHighlightStrokeOpacitySlider.value = t.cladeHighlightStrokeOpacity; $('clade-highlight-stroke-opacity-value') && ($('clade-highlight-stroke-opacity-value').textContent = t.cladeHighlightStrokeOpacity); }
-    // Collapsed clades appearance
-    if (collapsedCladeHaloSlider && t.collapsedCladeHaloSize != null) { collapsedCladeHaloSlider.value = t.collapsedCladeHaloSize; $('collapsed-clade-halo-value').textContent = t.collapsedCladeHaloSize; }
-    if (collapsedCladeBgEl) collapsedCladeBgEl.value = t.collapsedCladeBgColor || t.tipShapeBgColor || collapsedCladeBgEl.value;
-    collapsedCladeFontSizeSlider.value  = t.collapsedCladeFontSize;  $('collapsed-clade-font-size-value').textContent = t.collapsedCladeFontSize;
-    if (collapsedStrokeWidthSlider && t.collapsedCladeStrokeWidth != null)   { collapsedStrokeWidthSlider.value   = t.collapsedCladeStrokeWidth;   $('collapsed-stroke-width-value')   && ($('collapsed-stroke-width-value').textContent   = t.collapsedCladeStrokeWidth);   }
-    if (collapsedStrokeOpacitySlider && t.collapsedCladeStrokeOpacity != null){ collapsedStrokeOpacitySlider.value = t.collapsedCladeStrokeOpacity; $('collapsed-stroke-opacity-value') && ($('collapsed-stroke-opacity-value').textContent = t.collapsedCladeStrokeOpacity); }
-    // RTT chart appearance
-    rttStatsFontSizeSlider.value       = t.rttStatsFontSize;       $('rtt-stats-font-size-value').textContent     = t.rttStatsFontSize;
-    rttRegressionStyleEl.value         = t.rttRegressionStyle;
-    rttRegressionWidthSlider.value     = t.rttRegressionWidth;     $('rtt-regression-width-value').textContent    = t.rttRegressionWidth;
-    if (t.rttResidBandColor)    rttResidBandColorEl.value    = t.rttResidBandColor;
-    if (t.rttResidBandFillColor) rttResidBandFillColorEl.value = t.rttResidBandFillColor;
-    if (t.rttResidBandStyle)    rttResidBandStyleEl.value    = t.rttResidBandStyle;
-    if (t.rttResidBandWidth    != null) { rttResidBandWidthSlider.value       = t.rttResidBandWidth;       $('rtt-resid-band-width-value').textContent       = t.rttResidBandWidth; }
-    if (t.rttResidBandFillOpacity != null) { rttResidBandFillOpacitySlider.value = t.rttResidBandFillOpacity; $('rtt-resid-band-fill-opacity-value').textContent = t.rttResidBandFillOpacity; }
-    rttAxisFontSizeSlider.value        = t.rttAxisFontSize;        $('rtt-axis-font-size-value').textContent      = t.rttAxisFontSize;
-    rttAxisLineWidthSlider.value       = t.rttAxisLineWidth;       $('rtt-axis-line-width-value').textContent     = t.rttAxisLineWidth;
     if (renderer) {
       renderer.setSettings(_buildRendererSettings());
       axisRenderer.setColor(t.axisColor);
       axisRenderer.setLineWidth(parseFloat(t.axisLineWidth));
       axisRenderer.setFontSize(parseInt(t.axisFontSize));
-      legendRenderer.setTextColor(legendColor);
+      legendRenderer.setTextColor(legendTextColorEl.value);
       legendRenderer.setFontSize(parseInt(t.legendFontSize));
       _applyAxisTypeface();
       _applyLegendTypeface();
@@ -6809,55 +6341,6 @@ async function _initCore(root = document) {
     });
 
     // Style change listeners
-    optionsController.on('clade-highlight-left-edge', () => {
-      renderer?.setCladeHighlightStyle({ cladeHighlightLeftEdge: cladeHighlightLeftEdgeEl.value });
-      saveSettings();
-    });
-    optionsController.on('clade-highlight-right-edge', () => {
-      renderer?.setCladeHighlightStyle({ cladeHighlightRightEdge: cladeHighlightRightEdgeEl.value });
-      saveSettings();
-    });
-    optionsController.on('clade-highlight-padding', ({ type }) => {
-      if (type !== 'input') return;
-      const v = cladeHighlightPaddingSlider.value;
-      const valEl = $('clade-highlight-padding-value');
-      if (valEl) valEl.textContent = v;
-      renderer?.setCladeHighlightStyle({ cladeHighlightPadding: parseFloat(v) });
-      saveSettings();
-    });
-    optionsController.on('clade-highlight-radius', ({ type }) => {
-      if (type !== 'input') return;
-      const v = cladeHighlightRadiusSlider.value;
-      const valEl = $('clade-highlight-radius-value');
-      if (valEl) valEl.textContent = v;
-      renderer?.setCladeHighlightStyle({ cladeHighlightRadius: parseFloat(v) });
-      saveSettings();
-    });
-    optionsController.on('clade-highlight-fill-opacity', ({ type }) => {
-      if (type !== 'input') return;
-      const v = cladeHighlightFillOpacitySlider.value;
-      const valEl = $('clade-highlight-fill-opacity-value');
-      if (valEl) valEl.textContent = v;
-      renderer?.setCladeHighlightStyle({ cladeHighlightFillOpacity: parseFloat(v) });
-      saveSettings();
-    });
-    optionsController.on('clade-highlight-stroke-opacity', ({ type }) => {
-      if (type !== 'input') return;
-      const v = cladeHighlightStrokeOpacitySlider.value;
-      const valEl = $('clade-highlight-stroke-opacity-value');
-      if (valEl) valEl.textContent = v;
-      renderer?.setCladeHighlightStyle({ cladeHighlightStrokeOpacity: parseFloat(v) });
-      saveSettings();
-    });
-    optionsController.on('clade-highlight-stroke-width', ({ type }) => {
-      if (type !== 'input') return;
-      const v = cladeHighlightStrokeWidthSlider.value;
-      const valEl = $('clade-highlight-stroke-width-value');
-      if (valEl) valEl.textContent = v;
-      renderer?.setCladeHighlightStyle({ cladeHighlightStrokeWidth: parseFloat(v) });
-      saveSettings();
-    });
-
     optionsController.on('clade-highlight-colour-by', () => {
       _updateConfigureBtn(cladeHighlightConfigureRow, cladeHighlightColourByEl.value);
       _recolourAllHighlights();
@@ -7466,34 +6949,12 @@ async function _initCore(root = document) {
     saveSettings();
   });
 
-  optionsController.on('branch-color', ({ type }) => {
-    if (type !== 'input') return;
-    _markCustomTheme();
-    renderer.setBranchColor(branchColorEl.value);
-    saveSettings();
-  });
-
-  optionsController.on('branch-width-slider', ({ type }) => {
-    if (type !== 'input') return;
-    _markCustomTheme();
-    $('branch-width-value').textContent = branchWidthSlider.value;
-    renderer.setBranchWidth(parseFloat(branchWidthSlider.value));
-    saveSettings();
-  });
-
   optionsController.on('elbow-radius-slider', ({ type }) => {
     if (type !== 'input') return;
     _markCustomTheme();
     $('elbow-radius-value').textContent = elbowRadiusSlider.value;
     renderer.elbowRadius = parseFloat(elbowRadiusSlider.value);
     renderer._dirty = true;
-    saveSettings();
-  });
-
-  optionsController.on('font-size-slider', ({ type }) => {
-    if (type !== 'input') return;
-    _markCustomTheme();
-    renderer.setFontSize(parseInt(fontSlider.value));
     saveSettings();
   });
 
@@ -7583,85 +7044,29 @@ async function _initCore(root = document) {
     saveSettings();
   });
 
-  optionsController.on('label-color', ({ type }) => {
-    if (type !== 'input') return;
-    _markCustomTheme();
-    renderer.setLabelColor(labelColorEl.value);
-    saveSettings();
-  });
-
-  // Every table setting with a renderer setter (settings-table.js).
+  // Change handlers for every table setting that names a setter, an effect or
+  // rtt (settings-table.js).  Effects are the shared "apply" functions below.
+  const _applyRendererSettings = () => {
+    if (renderer) { renderer.setSettings(_buildRendererSettings()); renderer._dirty = true; }
+  };
   settings.bind((id, fn) => optionsController.on(id, fn), {
-    renderer: () => renderer,
-    changed(row) {
-      if (row.theme) _markCustomTheme();
-      saveSettings();
-      if (row.rtt) rttChart?.notifyStyleChange?.();
+    renderer:       () => renderer,
+    markTheme:      () => _markCustomTheme(),
+    save:           () => saveSettings(),
+    syncVisibility: () => _syncControlVisibility(),
+    restyleRtt:     () => rttChart?.notifyStyleChange?.(),
+    effects: {
+      rendererSettings:    _applyRendererSettings,
+      // Anything that changes how much room a clade shape needs re-lays-out
+      // the tree when Spacing is in effect.
+      collapsedSize:       () => (_collapsedSpacingOn() ? _relayoutCollapsedSpan() : _applyRendererSettings()),
+      collapsedRelayout:   () => _relayoutCollapsedSpan(),
+      cladeHighlightStyle: (row, v) => renderer?.setCladeHighlightStyle({ [row.key]: v }),
+      nodeBars:            () => applyNodeBars(),
+      legend:              () => applyLegend(),
+      axisStyle:           () => applyAxisStyle(),
+      rttCalibration:      () => rttChart?.notifyCalibrationChange?.(),
     },
-  });
-
-  optionsController.on('tip-size-slider', ({ type }) => {
-    if (type !== 'input') return;
-    _markCustomTheme();
-    renderer.setTipRadius(parseInt(tipSlider.value));
-    saveSettings();
-    _syncControlVisibility();
-    rttChart?.notifyStyleChange?.();
-  });
-
-  optionsController.on('tip-halo-slider', ({ type }) => {
-    if (type !== 'input') return;
-    _markCustomTheme();
-    $('tip-halo-value').textContent = tipHaloSlider.value;
-    renderer.setTipHaloSize(parseInt(tipHaloSlider.value));
-    saveSettings();
-    rttChart?.notifyStyleChange?.();
-  });
-
-  optionsController.on('node-size-slider', ({ type }) => {
-    if (type !== 'input') return;
-    _markCustomTheme();
-    renderer.setNodeRadius(parseInt(nodeSlider.value));
-    saveSettings();
-    _syncControlVisibility();
-  });
-
-  optionsController.on('node-halo-slider', ({ type }) => {
-    if (type !== 'input') return;
-    _markCustomTheme();
-    $('node-halo-value').textContent = nodeHaloSlider.value;
-    renderer.setNodeHaloSize(parseInt(nodeHaloSlider.value));
-    saveSettings();
-  });
-
-  optionsController.on('tip-shape-color', ({ type }) => {
-    if (type !== 'input') return;
-    _markCustomTheme();
-    renderer.setTipShapeColor(tipShapeColorEl.value);
-    saveSettings();
-    rttChart?.notifyStyleChange?.();
-  });
-
-  optionsController.on('tip-shape-bg-color', ({ type }) => {
-    if (type !== 'input') return;
-    _markCustomTheme();
-    renderer.setTipShapeBgColor(tipShapeBgEl.value);
-    saveSettings();
-    rttChart?.notifyStyleChange?.();
-  });
-
-  optionsController.on('node-shape-color', ({ type }) => {
-    if (type !== 'input') return;
-    _markCustomTheme();
-    renderer.setNodeShapeColor(nodeShapeColorEl.value);
-    saveSettings();
-  });
-
-  optionsController.on('node-shape-bg-color', ({ type }) => {
-    if (type !== 'input') return;
-    _markCustomTheme();
-    renderer.setNodeShapeBgColor(nodeShapeBgEl.value);
-    saveSettings();
   });
 
   optionsController.on('node-colour-by', () => {
@@ -7720,11 +7125,6 @@ async function _initCore(root = document) {
     _syncControlVisibility();
   });
 
-  optionsController.on('tip-label-align', () => {
-    renderer.setTipLabelAlign(tipLabelAlignEl.value);
-    saveSettings();
-  });
-
   optionsController.on('tip-label2-show', () => {
     _syncControlVisibility();
     renderer?.setSettings(_buildRendererSettings());
@@ -7781,33 +7181,6 @@ async function _initCore(root = document) {
     _syncControlVisibility();
   });
 
-  optionsController.on('branch-label-position', () => {
-    renderer?.setBranchLabelPosition(branchLabelPositionEl.value);
-    saveSettings(); _markCustomTheme();
-  });
-
-  optionsController.on('branch-label-font-size-slider', ({ type }) => {
-    if (type !== 'input') return;
-    const v = parseInt(branchLabelFontSizeSlider.value);
-    $('branch-label-font-size-value').textContent = v;
-    renderer?.setBranchLabelFontSize(v);
-    saveSettings(); _markCustomTheme();
-  });
-
-  optionsController.on('branch-label-color', ({ type }) => {
-    if (type !== 'input') return;
-    renderer?.setBranchLabelColor(branchLabelColorEl.value);
-    saveSettings(); _markCustomTheme();
-  });
-
-  optionsController.on('branch-label-spacing-slider', ({ type }) => {
-    if (type !== 'input') return;
-    const v = parseInt(branchLabelSpacingSlider.value);
-    $('branch-label-spacing-value').textContent = v;
-    renderer?.setBranchLabelSpacing(v);
-    saveSettings(); _markCustomTheme();
-  });
-
   optionsController.on('branch-label-typeface-select', () => {
     _populateStyleSelect(branchLabelTypefaceEl.value || fontFamilyEl.value, branchLabelTypefaceStyleEl, '', true);
     renderer?.setBranchLabelTypeface(branchLabelTypefaceEl.value || null, branchLabelTypefaceStyleEl.value || null);
@@ -7825,33 +7198,6 @@ async function _initCore(root = document) {
     renderer?.setNodeLabelAnnotation(nodeLabelShowEl.value || null);
     saveSettings(); _markCustomTheme();
     _syncControlVisibility();
-  });
-
-  optionsController.on('node-label-position', () => {
-    renderer?.setNodeLabelPosition(nodeLabelPositionEl.value);
-    saveSettings(); _markCustomTheme();
-  });
-
-  optionsController.on('node-label-font-size-slider', ({ type }) => {
-    if (type !== 'input') return;
-    const v = parseInt(nodeLabelFontSizeSlider.value);
-    $('node-label-font-size-value').textContent = v;
-    renderer?.setNodeLabelFontSize(v);
-    saveSettings(); _markCustomTheme();
-  });
-
-  optionsController.on('node-label-color', ({ type }) => {
-    if (type !== 'input') return;
-    renderer?.setNodeLabelColor(nodeLabelColorEl.value);
-    saveSettings(); _markCustomTheme();
-  });
-
-  optionsController.on('node-label-spacing-slider', ({ type }) => {
-    if (type !== 'input') return;
-    const v = parseInt(nodeLabelSpacingSlider.value);
-    $('node-label-spacing-value').textContent = v;
-    renderer?.setNodeLabelSpacing(v);
-    saveSettings(); _markCustomTheme();
   });
 
   optionsController.on('node-label-colour-by', () => {
@@ -7874,14 +7220,6 @@ async function _initCore(root = document) {
   optionsController.on('branch-label-configure-btn', ({ type }) => {
     if (type !== 'click') return;
     openAnnotConfig(branchLabelColourBy?.value);
-  });
-
-  optionsController.on('tip-label-spacing-slider', ({ type }) => {
-    if (type !== 'input') return;
-    const v = parseInt(tipLabelSpacingSlider.value);
-    $('tip-label-spacing-value').textContent = v;
-    renderer?.setTipLabelSpacing(v);
-    saveSettings(); _markCustomTheme();
   });
 
   // ── Scale mode change helpers ──────────────────────────────────────────────
@@ -7969,12 +7307,6 @@ async function _initCore(root = document) {
     saveSettings(); _markCustomTheme();
   });
 
-  optionsController.on('tip-label-shape-color', ({ type }) => {
-    if (type !== 'input') return;
-    renderer.setTipLabelShapeColor(tipLabelShapeColorEl.value);
-    saveSettings(); _markCustomTheme();
-  });
-
   optionsController.on('tip-label-shape-colour-by', () => {
     renderer.setTipLabelShapeColourBy(tipLabelShapeColourBy.value || null);
     _updateConfigureBtn(tipLabelShapeConfigureRow, tipLabelShapeColourBy.value);
@@ -7984,22 +7316,6 @@ async function _initCore(root = document) {
   optionsController.on('tip-label-shape-configure-btn', ({ type }) => {
     if (type !== 'click') return;
     openAnnotConfig(tipLabelShapeColourBy.value);
-  });
-
-  optionsController.on('tip-label-shape-margin-left-slider', ({ type }) => {
-    if (type !== 'input') return;
-    const v = parseInt(tipLabelShapeMarginLeftSlider.value);
-    $('tip-label-shape-margin-left-value').textContent = v;
-    renderer.setTipLabelShapeMarginLeft(v);
-    saveSettings(); _markCustomTheme();
-  });
-
-  optionsController.on('tip-label-shape-spacing-slider', ({ type }) => {
-    if (type !== 'input') return;
-    const v = parseInt(tipLabelShapeSpacingSlider.value);
-    $('tip-label-shape-spacing-value').textContent = v;
-    renderer.setTipLabelShapeSpacing(v);
-    saveSettings(); _markCustomTheme();
   });
 
   // ── Tip-label shape extra controls (shapes 2–10) ─────────────────────────
@@ -8028,14 +7344,6 @@ async function _initCore(root = document) {
       openAnnotConfig(tipLabelShapeExtraColourBys[_idx].value);
     });
   }
-
-  optionsController.on('tip-label-shape-size-slider', ({ type }) => {
-    if (type !== 'input') return;
-    const v = parseInt(tipLabelShapeSizeSlider.value);
-    $('tip-label-shape-size-value').textContent = v;
-    renderer.setTipLabelShapeSize(v);
-    saveSettings(); _markCustomTheme();
-  });
 
   // ── Branch-shape controls ────────────────────────────────────────────────
 
@@ -8220,30 +7528,12 @@ async function _initCore(root = document) {
     optionsVisibility.evaluate();
     applyLegend();
   });
-  optionsController.on('legend2-show', applyLegend);
-  optionsController.on('legend2-height-pct-slider', ({ type }) => {
-    if (type !== 'input') return;
-    $('legend2-height-pct-value').textContent = legend2HeightPctSlider.value + '%';
-    applyLegend();
-  });
   optionsController.on('legend-annotation-3', () => {
     optionsVisibility.evaluate();
     applyLegend();
   });
-  optionsController.on('legend3-show', applyLegend);
-  optionsController.on('legend3-height-pct-slider', ({ type }) => {
-    if (type !== 'input') return;
-    $('legend3-height-pct-value').textContent = legend3HeightPctSlider.value + '%';
-    applyLegend();
-  });
   optionsController.on('legend-annotation-4', () => {
     optionsVisibility.evaluate();
-    applyLegend();
-  });
-  optionsController.on('legend4-show', applyLegend);
-  optionsController.on('legend4-height-pct-slider', ({ type }) => {
-    if (type !== 'input') return;
-    $('legend4-height-pct-value').textContent = legend4HeightPctSlider.value + '%';
     applyLegend();
   });
   optionsController.on('legend-decimal-places', applyLegend);
@@ -8274,23 +7564,6 @@ async function _initCore(root = document) {
     legendRenderer.setTextColor(legendTextColorEl.value);
     saveSettings();
   });
-  optionsController.on('legend-font-size-slider', ({ type }) => {
-    if (type !== 'input') return;
-    $('legend-font-size-value').textContent = legendFontSizeSlider.value;
-    _markCustomTheme();
-    applyLegend();
-  });
-  optionsController.on('legend-spacing-slider', ({ type }) => {
-    if (type !== 'input') return;
-    $('legend-spacing-value').textContent = legendSpacingSlider.value;
-    applyLegend();
-  });
-  optionsController.on('legend-height-pct-slider', ({ type }) => {
-    if (type !== 'input') return;
-    $('legend-height-pct-value').textContent = legendHeightPctSlider.value + '%';
-    applyLegend();
-  });
-
   // ── Axis controls ─────────────────────────────────────────────────────────
 
   /**
@@ -8581,117 +7854,6 @@ async function _initCore(root = document) {
     saveSettings();
   }
 
-  optionsController.on('axis-color', ({ type }) => {
-    if (type !== 'input') return;
-    _markCustomTheme();
-    applyAxisStyle();
-  });
-  optionsController.on('axis-font-size-slider', ({ type }) => {
-    if (type !== 'input') return;
-    $('axis-font-size-value').textContent = axisFontSizeSlider.value;
-    _markCustomTheme();
-    applyAxisStyle();
-  });
-  optionsController.on('axis-line-width-slider', ({ type }) => {
-    if (type !== 'input') return;
-    $('axis-line-width-value').textContent = axisLineWidthSlider.value;
-    _markCustomTheme();
-    applyAxisStyle();
-  });
-
-  optionsController.on('rtt-x-origin', () => {
-    rttChart?.notifyStyleChange?.();
-    saveSettings();
-  });
-
-  optionsController.on('rtt-grid-lines', () => {
-    rttChart?.notifyStyleChange?.();
-    saveSettings();
-  });
-
-  optionsController.on('rtt-aspect-ratio', () => {
-    rttChart?.notifyStyleChange?.();
-    saveSettings();
-  });
-
-  optionsController.on('rtt-axis-color', ({ type }) => {
-    if (type !== 'input') return;
-    _markCustomTheme();
-    rttChart?.notifyStyleChange?.();
-    saveSettings();
-  });
-  optionsController.on('rtt-stats-bg-color', ({ type }) => {
-    if (type !== 'input') return;
-    _markCustomTheme();
-    rttChart?.notifyStyleChange?.();
-    saveSettings();
-  });
-  optionsController.on('rtt-stats-text-color', ({ type }) => {
-    if (type !== 'input') return;
-    _markCustomTheme();
-    rttChart?.notifyStyleChange?.();
-    saveSettings();
-  });
-  optionsController.on('rtt-regression-style', () => {
-    rttChart?.notifyStyleChange?.();
-    saveSettings();
-  });
-  optionsController.on('rtt-regression-color', ({ type }) => {
-    if (type !== 'input') return;
-    _markCustomTheme();
-    rttChart?.notifyStyleChange?.();
-    saveSettings();
-  });
-  optionsController.on('rtt-regression-width-slider', ({ type }) => {
-    if (type !== 'input') return;
-    $('rtt-regression-width-value').textContent = rttRegressionWidthSlider.value;
-    rttChart?.notifyStyleChange?.();
-    saveSettings();
-  });
-  optionsController.on('rtt-resid-band-show', () => {
-    rttChart?.notifyStyleChange?.();
-    saveSettings();
-  });
-  optionsController.on('rtt-resid-band-style', () => {
-    rttChart?.notifyStyleChange?.();
-    saveSettings();
-  });
-  optionsController.on('rtt-resid-band-color', ({ type }) => {
-    if (type !== 'input') return;
-    _markCustomTheme();
-    rttChart?.notifyStyleChange?.();
-    saveSettings();
-  });
-  optionsController.on('rtt-resid-band-width-slider', ({ type }) => {
-    if (type !== 'input') return;
-    $('rtt-resid-band-width-value').textContent = rttResidBandWidthSlider.value;
-    rttChart?.notifyStyleChange?.();
-    saveSettings();
-  });
-  optionsController.on('rtt-resid-band-fill-color', ({ type }) => {
-    if (type !== 'input') return;
-    _markCustomTheme();
-    rttChart?.notifyStyleChange?.();
-    saveSettings();
-  });
-  optionsController.on('rtt-resid-band-fill-opacity-slider', ({ type }) => {
-    if (type !== 'input') return;
-    $('rtt-resid-band-fill-opacity-value').textContent = rttResidBandFillOpacitySlider.value;
-    rttChart?.notifyStyleChange?.();
-    saveSettings();
-  });
-  optionsController.on('rtt-axis-font-size-slider', ({ type }) => {
-    if (type !== 'input') return;
-    $('rtt-axis-font-size-value').textContent = rttAxisFontSizeSlider.value;
-    rttChart?.notifyStyleChange?.();
-    saveSettings();
-  });
-  optionsController.on('rtt-stats-font-size-slider', ({ type }) => {
-    if (type !== 'input') return;
-    $('rtt-stats-font-size-value').textContent = rttStatsFontSizeSlider.value;
-    rttChart?.notifyStyleChange?.();
-    saveSettings();
-  });
   optionsController.on('rtt-axis-font-family-select', () => {
     _markCustomTheme();
     _populateStyleSelect(rttAxisFontFamilyEl.value || fontFamilyEl.value, rttAxisTypefaceStyleEl, '', true);
@@ -8703,13 +7865,6 @@ async function _initCore(root = document) {
     rttChart?.notifyStyleChange?.();
     saveSettings();
   });
-  optionsController.on('rtt-axis-line-width-slider', ({ type }) => {
-    if (type !== 'input') return;
-    $('rtt-axis-line-width-value').textContent = rttAxisLineWidthSlider.value;
-    rttChart?.notifyStyleChange?.();
-    saveSettings();
-  });
-
   // ── Node bars controls ────────────────────────────────────────────────────
 
   function applyNodeBars() {
@@ -8729,22 +7884,12 @@ async function _initCore(root = document) {
   ['node-bars-2-clip-to', 'node-bars-3-clip-to', 'node-bars-4-clip-to'].forEach(id => {
     optionsController.on(id, applyNodeBars);
   });
-  optionsController.on('node-bars-color', ({ type }) => {
-    if (type !== 'input') return;
-    _markCustomTheme();
-    applyNodeBars();
-  });
   ['node-bars-2-color', 'node-bars-3-color', 'node-bars-4-color'].forEach(id => {
     optionsController.on(id, ({ type }) => {
       if (type !== 'input') return;
       _markCustomTheme();
       applyNodeBars();
     });
-  });
-  optionsController.on('node-bars-width-slider', ({ type }) => {
-    if (type !== 'input') return;
-    $('node-bars-width-value').textContent = nodeBarsWidthSlider.value;
-    applyNodeBars();
   });
   [2, 3, 4].forEach(n => {
     optionsController.on(`node-bars-${n}-width-slider`, ({ type }) => {
@@ -8754,11 +7899,6 @@ async function _initCore(root = document) {
       applyNodeBars();
     });
   });
-  optionsController.on('node-bars-fill-opacity', ({ type }) => {
-    if (type !== 'input') return;
-    $('node-bars-fill-opacity-value').textContent = nodeBarsFillOpacitySlider.value;
-    applyNodeBars();
-  });
   [2, 3, 4].forEach(n => {
     optionsController.on(`node-bars-${n}-fill-opacity`, ({ type }) => {
       if (type !== 'input') return;
@@ -8766,11 +7906,6 @@ async function _initCore(root = document) {
       if (out) out.textContent = nodeBarsExtraFillOpacitySliders[n - 2]?.value ?? '0.22';
       applyNodeBars();
     });
-  });
-  optionsController.on('node-bars-stroke-opacity', ({ type }) => {
-    if (type !== 'input') return;
-    $('node-bars-stroke-opacity-value').textContent = nodeBarsStrokeOpacitySlider.value;
-    applyNodeBars();
   });
   [2, 3, 4].forEach(n => {
     optionsController.on(`node-bars-${n}-stroke-opacity`, ({ type }) => {
@@ -8780,7 +7915,6 @@ async function _initCore(root = document) {
       applyNodeBars();
     });
   });
-  optionsController.on('node-bars-median', applyNodeBars);
   optionsController.on('node-bars-range', applyNodeBars);
 
   /** True when Spacing is in effect (a non-zero value with a circle / square / triangle shape). */
@@ -8807,12 +7941,6 @@ async function _initCore(root = document) {
     else if (renderer) { renderer.setSettings(_buildRendererSettings()); renderer._dirty = true; }
     saveSettings();
   });
-  optionsController.on('collapsed-clade-spacing-slider', ({ type }) => {
-    if (type !== 'input') return;
-    $('collapsed-clade-spacing-value').textContent = collapsedCladeSpacingSlider.value + '%';
-    _relayoutCollapsedSpan();
-    saveSettings();
-  });
   // With Spacing on, the rows depend on the window height: re-space after a resize.
   let _spacingResizeTimer = null;
   window.addEventListener('resize', () => {
@@ -8820,68 +7948,6 @@ async function _initCore(root = document) {
     clearTimeout(_spacingResizeTimer);
     _spacingResizeTimer = setTimeout(() => { if (_collapsedSpacingOn()) _relayoutCollapsedSpan(); }, 200);
   });
-  optionsController.on('collapsed-clade-position', () => {
-    if (renderer) { renderer.setSettings(_buildRendererSettings()); renderer._dirty = true; }
-    saveSettings();
-  });
-  optionsController.on('collapsed-clade-size-by', () => {
-    if (_collapsedSpacingOn()) _relayoutCollapsedSpan();
-    else if (renderer) { renderer.setSettings(_buildRendererSettings()); renderer._dirty = true; }
-    saveSettings();
-  });
-  optionsController.on('collapsed-clade-max-size-slider', ({ type }) => {
-    if (type !== 'input') return;
-    $('collapsed-clade-max-size-value').textContent = collapsedCladeMaxSizeSlider.value;
-    if (_collapsedSpacingOn()) _relayoutCollapsedSpan();
-    else if (renderer) { renderer.setSettings(_buildRendererSettings()); renderer._dirty = true; }
-    saveSettings();
-  });
-  optionsController.on('collapsed-clade-halo-slider', ({ type }) => {
-    if (type !== 'input') return;
-    _markCustomTheme();
-    $('collapsed-clade-halo-value').textContent = collapsedCladeHaloSlider.value;
-    if (_collapsedSpacingOn()) _relayoutCollapsedSpan();
-    else if (renderer) { renderer.setSettings(_buildRendererSettings()); renderer._dirty = true; }
-    saveSettings();
-  });
-  optionsController.on('collapsed-clade-bg-color', ({ type }) => {
-    if (type !== 'input') return;
-    _markCustomTheme();
-    if (renderer) { renderer.setSettings(_buildRendererSettings()); renderer._dirty = true; }
-    saveSettings();
-  });
-  optionsController.on('collapsed-opacity-slider', ({ type }) => {
-    if (type !== 'input') return;
-    $('collapsed-opacity-value').textContent = collapsedOpacitySlider.value;
-    if (renderer) { renderer.setSettings(_buildRendererSettings()); renderer._dirty = true; }
-    saveSettings();
-  });
-  optionsController.on('collapsed-stroke-width-slider', ({ type }) => {
-    if (type !== 'input') return;
-    $('collapsed-stroke-width-value').textContent = collapsedStrokeWidthSlider.value;
-    if (_collapsedSpacingOn()) _relayoutCollapsedSpan();
-    else if (renderer) { renderer.setSettings(_buildRendererSettings()); renderer._dirty = true; }
-    saveSettings();
-  });
-  optionsController.on('collapsed-stroke-opacity-slider', ({ type }) => {
-    if (type !== 'input') return;
-    $('collapsed-stroke-opacity-value').textContent = collapsedStrokeOpacitySlider.value;
-    if (renderer) { renderer.setSettings(_buildRendererSettings()); renderer._dirty = true; }
-    saveSettings();
-  });
-  optionsController.on('collapsed-clade-span-slider', ({ type }) => {
-    if (type !== 'input') return;
-    $('collapsed-clade-span-value').textContent = collapsedCladeSpanSlider.value + '%';
-    _relayoutCollapsedSpan();
-    saveSettings();
-  });
-  optionsController.on('collapsed-clade-font-size-slider', ({ type }) => {
-    if (type !== 'input') return;
-    $('collapsed-clade-font-size-value').textContent = collapsedCladeFontSizeSlider.value;
-    if (renderer) { renderer.setSettings(_buildRendererSettings()); renderer._dirty = true; }
-    saveSettings();
-  });
-
   optionsController.on('root-stem-pct-slider', ({ type }) => {
     if (type !== 'input') return;
     $('root-stem-pct-value').textContent = rootStemPctSlider.value + '%';
@@ -8942,15 +8008,12 @@ async function _initCore(root = document) {
   optionsController.on('axis-minor-label', applyTickOptions);
   optionsController.on('axis-date-format', applyTickOptions);
 
-  optionsController.on('rtt-date-format', () => { rttChart?.notifyCalibrationChange?.(); saveSettings(); });
   optionsController.on('rtt-major-interval', () => {
     _updateRttMinorOptions(rttMajorIntervalEl.value, rttMinorIntervalEl.value);
     rttChart?.notifyCalibrationChange?.();
     saveSettings();
   });
   optionsController.on('rtt-minor-interval', () => { rttChart?.notifyCalibrationChange?.(); saveSettings(); });
-  optionsController.on('rtt-major-label', () => { rttChart?.notifyCalibrationChange?.(); saveSettings(); });
-  optionsController.on('rtt-minor-label', () => { rttChart?.notifyCalibrationChange?.(); saveSettings(); });
 
   optionsController.on('axis-date-annotation', () => {
     // Recompute OLS calibration; onCalibrationChange syncs axisDateFmtRow, _updateTimeOption,
