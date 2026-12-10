@@ -29,6 +29,7 @@ import { COMMAND_DEFS } from './peartree-commands.js';
 import { createExportController } from './export-controller.js';
 import { EXAMPLE_TREE_PATH, EXAMPLE_DATASETS, PEARTREE_BASE_URL, DEFAULT_SETTINGS, REQUIRED_THEME_KEYS, NON_PERSISTENT_SETTINGS, NODE_TOOLTIP_FIELDS, APP_SETTINGS_KEY, HELP_MANUAL_URL, HELP_MANUAL_ANCHORS } from './config.js';
 import { DEFAULT_UI_APP, DEFAULT_UI_EMBED, DEFAULT_UI_EMBEDFRAME } from './config-ui.js';
+import { createSettings } from './settings-table.js';
 import { createPeartreeOptionsPanelProfile } from './options-panel-profile.js';
 import { createToolbarColourPicker, upgradeAllPaletteColourPickers } from '@artic-network/pearcore/colorpicker.js';
 import { createThemeManager, resolveEmbedConfig, initSectionAccordion,
@@ -423,39 +424,11 @@ async function _initCore(root = document) {
   const tipShapeColorEl   = $('tip-shape-color');
   const tipShapeBgEl      = $('tip-shape-bg-color');
   const labelColorEl      = $('label-color');
-  const selectedLabelStyleEl = $('selected-label-style');
+  // Table-driven settings (see settings-table.js): snapshot, restore, renderer
+  // settings and change handlers for every row come from this one object.
+  const settings = createSettings({ $ });
   const selectedTipStrokeEl   = $('selected-tip-stroke');
-  const selectedNodeStrokeEl       = $('selected-node-stroke');
-  const tipHoverFillEl       = $('tip-hover-fill');
-  const nodeHoverFillEl  = $('node-hover-fill');
   const selectedTipFillEl                = $('selected-tip-fill');
-  const selectedTipGrowthSlider          = $('selected-tip-growth');
-  const selectedTipMinSizeSlider         = $('selected-tip-min-size');
-  const selectedTipFillOpacitySlider     = $('selected-tip-fill-opacity');
-  const selectedTipStrokeWidthSlider     = $('selected-tip-stroke-width');
-  const selectedTipStrokeOpacitySlider   = $('selected-tip-stroke-opacity');
-  const selectedNodeFillEl               = $('selected-node-fill');
-  const selectedNodeGrowthSlider         = $('selected-node-growth');
-  const selectedNodeMinSizeSlider        = $('selected-node-min-size');
-  const selectedNodeFillOpacitySlider    = $('selected-node-fill-opacity');
-  const selectedNodeStrokeWidthSlider    = $('selected-node-stroke-width');
-  const selectedNodeStrokeOpacitySlider  = $('selected-node-stroke-opacity');
-  const tipHoverStrokeEl                 = $('tip-hover-stroke');
-  const tipHoverGrowthSlider             = $('tip-hover-growth');
-  const tipHoverMinSizeSlider            = $('tip-hover-min-size');
-  const tipHoverFillOpacitySlider        = $('tip-hover-fill-opacity');
-  const tipHoverStrokeWidthSlider        = $('tip-hover-stroke-width');
-  const tipHoverStrokeOpacitySlider      = $('tip-hover-stroke-opacity');
-  const nodeHoverStrokeEl                = $('node-hover-stroke');
-  const nodeHoverGrowthSlider            = $('node-hover-growth');
-  const nodeHoverMinSizeSlider           = $('node-hover-min-size');
-  const nodeHoverFillOpacitySlider       = $('node-hover-fill-opacity');
-  const nodeHoverStrokeWidthSlider       = $('node-hover-stroke-width');
-  const nodeHoverStrokeOpacitySlider     = $('node-hover-stroke-opacity');
-  let selectedTipGrowthFactorValue = parseFloat(DEFAULT_THEME.selectedTipGrowthFactor ?? '1');
-  let selectedNodeGrowthFactorValue = parseFloat(DEFAULT_THEME.selectedNodeGrowthFactor ?? '1');
-  let tipHoverGrowthFactorValue = parseFloat(DEFAULT_THEME.tipHoverGrowthFactor ?? '1');
-  let nodeHoverGrowthFactorValue = parseFloat(DEFAULT_THEME.nodeHoverGrowthFactor ?? '1');
   const nodeShapeColorEl  = $('node-shape-color');
   const nodeShapeBgEl     = $('node-shape-bg-color');
   const nodeBarsShowEl      = $('node-bars-show');
@@ -1294,39 +1267,7 @@ async function _initCore(root = document) {
       // Node bars (colour only — width/opacity are in full settings only)
       nodeBarsColor:    nodeBarsColorEl.value,
       // Hover colours
-      tipHoverFillColor:         tipHoverFillEl.value,
-      tipHoverStrokeColor:       tipHoverStrokeEl.value,
-      tipHoverGrowthFactor:      String(tipHoverGrowthFactorValue),
-      tipHoverGrowth:            tipHoverGrowthSlider.value,
-      tipHoverMinSize:           tipHoverMinSizeSlider.value,
-      tipHoverFillOpacity:       tipHoverFillOpacitySlider.value,
-      tipHoverStrokeWidth:       tipHoverStrokeWidthSlider.value,
-      tipHoverStrokeOpacity:     tipHoverStrokeOpacitySlider.value,
-      nodeHoverFillColor:        nodeHoverFillEl.value,
-      nodeHoverStrokeColor:      nodeHoverStrokeEl.value,
-      nodeHoverGrowthFactor:     String(nodeHoverGrowthFactorValue),
-      nodeHoverGrowth:           nodeHoverGrowthSlider.value,
-      nodeHoverMinSize:          nodeHoverMinSizeSlider.value,
-      nodeHoverFillOpacity:      nodeHoverFillOpacitySlider.value,
-      nodeHoverStrokeWidth:      nodeHoverStrokeWidthSlider.value,
-      nodeHoverStrokeOpacity:    nodeHoverStrokeOpacitySlider.value,
       // Selected colours
-      selectedTipFillColor:      selectedTipFillEl.value,
-      selectedTipStrokeColor:    selectedTipStrokeEl.value,
-      selectedTipGrowthFactor:   String(selectedTipGrowthFactorValue),
-      selectedTipGrowth:         selectedTipGrowthSlider.value,
-      selectedTipMinSize:        selectedTipMinSizeSlider.value,
-      selectedTipFillOpacity:    selectedTipFillOpacitySlider.value,
-      selectedTipStrokeWidth:    selectedTipStrokeWidthSlider.value,
-      selectedTipStrokeOpacity:  selectedTipStrokeOpacitySlider.value,
-      selectedNodeFillColor:     selectedNodeFillEl.value,
-      selectedNodeStrokeColor:   selectedNodeStrokeEl.value,
-      selectedNodeGrowthFactor:  String(selectedNodeGrowthFactorValue),
-      selectedNodeGrowth:        selectedNodeGrowthSlider.value,
-      selectedNodeMinSize:       selectedNodeMinSizeSlider.value,
-      selectedNodeFillOpacity:   selectedNodeFillOpacitySlider.value,
-      selectedNodeStrokeWidth:   selectedNodeStrokeWidthSlider.value,
-      selectedNodeStrokeOpacity: selectedNodeStrokeOpacitySlider.value,
       // Axis appearance
       axisColor:         axisColorEl.value,
       axisFontSize:      axisFontSizeSlider.value,
@@ -1351,10 +1292,10 @@ async function _initCore(root = document) {
     // non-visual config, and paintColour (intentionally excluded from themes).
     const full = {
       ...themePart,
+      ...settings.snapshot(),
       selectedTheme:     themeSelect?.value ?? DEFAULT_SETTINGS.selectedTheme,
       defaultTheme:     themeManager?.defaultTheme ?? DEFAULT_SETTINGS.defaultTheme,
       paintColour:      paintColourPickerEl.value,
-      selectedLabelStyle: selectedLabelStyleEl.value,
       tipLabelTypefaceKey:         tipLabelTypefaceEl?.value  || '',
       tipLabelTypefaceStyle:       typefaceStyleEl?.value     || '',
       nodeLabelTypefaceKey:        nodeLabelTypefaceEl?.value || '',
@@ -1610,6 +1551,7 @@ async function _initCore(root = document) {
    */
   function _applyVisualSettingsFromFile(s) {
     if (!s) return;
+    settings.apply(s);
     // Settings that used to be restored only by the startup block, so a theme
     // applied afterwards overwrote them and tree-embedded settings never set them.
     {
@@ -1688,107 +1630,6 @@ async function _initCore(root = document) {
       _populateStyleSelect(rttAxisFontFamilyEl?.value || fontFamilyEl.value, rttAxisTypefaceStyleEl, s.rttAxisTypefaceStyle, true);
     }
     if (s.tipLabelColor)         labelColorEl.value       = s.tipLabelColor;
-    if (s.selectedLabelStyle)    selectedLabelStyleEl.value = s.selectedLabelStyle;
-    if (s.selectedTipStrokeColor)     selectedTipStrokeEl.value  = s.selectedTipStrokeColor;
-    if (s.selectedNodeStrokeColor)         selectedNodeStrokeEl.value      = s.selectedNodeStrokeColor;
-    if (s.tipHoverFillColor)         tipHoverFillEl.value      = s.tipHoverFillColor;
-    if (s.nodeHoverFillColor)    nodeHoverFillEl.value = s.nodeHoverFillColor;
-    if (s.selectedTipFillColor)  selectedTipFillEl.value = s.selectedTipFillColor;
-    if (s.selectedTipGrowthFactor != null) {
-      selectedTipGrowthFactorValue = parseFloat(s.selectedTipGrowthFactor);
-    }
-    if (s.selectedTipGrowth != null) {
-      selectedTipGrowthSlider.value = s.selectedTipGrowth;
-      $('selected-tip-growth-value').textContent = s.selectedTipGrowth;
-    }
-    if (s.selectedTipMinSize != null) {
-      selectedTipMinSizeSlider.value = s.selectedTipMinSize;
-      $('selected-tip-min-size-value').textContent = s.selectedTipMinSize;
-    }
-    if (s.selectedTipFillOpacity != null) {
-      selectedTipFillOpacitySlider.value = s.selectedTipFillOpacity;
-      $('selected-tip-fill-opacity-value').textContent = s.selectedTipFillOpacity;
-    }
-    if (s.selectedTipStrokeWidth != null) {
-      selectedTipStrokeWidthSlider.value = s.selectedTipStrokeWidth;
-      $('selected-tip-stroke-width-value').textContent = s.selectedTipStrokeWidth;
-    }
-    if (s.selectedTipStrokeOpacity != null) {
-      selectedTipStrokeOpacitySlider.value = s.selectedTipStrokeOpacity;
-      $('selected-tip-stroke-opacity-value').textContent = s.selectedTipStrokeOpacity;
-    }
-    if (s.selectedNodeFillColor) selectedNodeFillEl.value = s.selectedNodeFillColor;
-    if (s.selectedNodeGrowthFactor != null) {
-      selectedNodeGrowthFactorValue = parseFloat(s.selectedNodeGrowthFactor);
-    }
-    if (s.selectedNodeGrowth != null) {
-      selectedNodeGrowthSlider.value = s.selectedNodeGrowth;
-      $('selected-node-growth-value').textContent = s.selectedNodeGrowth;
-    }
-    if (s.selectedNodeMinSize != null) {
-      selectedNodeMinSizeSlider.value = s.selectedNodeMinSize;
-      $('selected-node-min-size-value').textContent = s.selectedNodeMinSize;
-    }
-    if (s.selectedNodeFillOpacity != null) {
-      selectedNodeFillOpacitySlider.value = s.selectedNodeFillOpacity;
-      $('selected-node-fill-opacity-value').textContent = s.selectedNodeFillOpacity;
-    }
-    if (s.selectedNodeStrokeWidth != null) {
-      selectedNodeStrokeWidthSlider.value = s.selectedNodeStrokeWidth;
-      $('selected-node-stroke-width-value').textContent = s.selectedNodeStrokeWidth;
-    }
-    if (s.selectedNodeStrokeOpacity != null) {
-      selectedNodeStrokeOpacitySlider.value = s.selectedNodeStrokeOpacity;
-      $('selected-node-stroke-opacity-value').textContent = s.selectedNodeStrokeOpacity;
-    }
-    if (s.tipHoverStrokeColor)   tipHoverStrokeEl.value = s.tipHoverStrokeColor;
-    if (s.tipHoverGrowthFactor != null) {
-      tipHoverGrowthFactorValue = parseFloat(s.tipHoverGrowthFactor);
-    }
-    if (s.tipHoverGrowth != null) {
-      tipHoverGrowthSlider.value = s.tipHoverGrowth;
-      $('tip-hover-growth-value').textContent = s.tipHoverGrowth;
-    }
-    if (s.tipHoverMinSize != null) {
-      tipHoverMinSizeSlider.value = s.tipHoverMinSize;
-      $('tip-hover-min-size-value').textContent = s.tipHoverMinSize;
-    }
-    if (s.tipHoverFillOpacity != null) {
-      tipHoverFillOpacitySlider.value = s.tipHoverFillOpacity;
-      $('tip-hover-fill-opacity-value').textContent = s.tipHoverFillOpacity;
-    }
-    if (s.tipHoverStrokeWidth != null) {
-      tipHoverStrokeWidthSlider.value = s.tipHoverStrokeWidth;
-      $('tip-hover-stroke-width-value').textContent = s.tipHoverStrokeWidth;
-    }
-    if (s.tipHoverStrokeOpacity != null) {
-      tipHoverStrokeOpacitySlider.value = s.tipHoverStrokeOpacity;
-      $('tip-hover-stroke-opacity-value').textContent = s.tipHoverStrokeOpacity;
-    }
-    if (s.nodeHoverStrokeColor)  nodeHoverStrokeEl.value = s.nodeHoverStrokeColor;
-    if (s.nodeHoverGrowthFactor != null) {
-      nodeHoverGrowthFactorValue = parseFloat(s.nodeHoverGrowthFactor);
-    }
-    if (s.nodeHoverGrowth != null) {
-      nodeHoverGrowthSlider.value = s.nodeHoverGrowth;
-      $('node-hover-growth-value').textContent = s.nodeHoverGrowth;
-    }
-    if (s.nodeHoverMinSize != null) {
-      nodeHoverMinSizeSlider.value = s.nodeHoverMinSize;
-      $('node-hover-min-size-value').textContent = s.nodeHoverMinSize;
-    }
-    if (s.nodeHoverFillOpacity != null) {
-      nodeHoverFillOpacitySlider.value = s.nodeHoverFillOpacity;
-      $('node-hover-fill-opacity-value').textContent = s.nodeHoverFillOpacity;
-    }
-    if (s.nodeHoverStrokeWidth != null) {
-      nodeHoverStrokeWidthSlider.value = s.nodeHoverStrokeWidth;
-      $('node-hover-stroke-width-value').textContent = s.nodeHoverStrokeWidth;
-    }
-    if (s.nodeHoverStrokeOpacity != null) {
-      nodeHoverStrokeOpacitySlider.value = s.nodeHoverStrokeOpacity;
-      $('node-hover-stroke-opacity-value').textContent = s.nodeHoverStrokeOpacity;
-    }
     if (s.tipShapeSize   != null) {
       tipSlider.value = s.tipShapeSize;
       $('tip-size-value').textContent = s.tipShapeSize;
@@ -2464,6 +2305,7 @@ async function _initCore(root = document) {
 
   function _buildRendererSettings() {
     return {
+      ...settings.rendererSettings(),
       bgColor:          canvasBgColorEl.value,
       branchColor:      branchColorEl.value,
       branchColourBy:   branchColourBy?.value || null,
@@ -2479,41 +2321,8 @@ async function _initCore(root = document) {
       nodeShapeColor:   nodeShapeColorEl.value,
       nodeShapeBgColor: nodeShapeBgEl.value,
       tipLabelColor:    labelColorEl.value,
-      selectedLabelStyle: selectedLabelStyleEl.value,
       rootStubLength:   parseFloat(DEFAULT_SETTINGS.rootStubLength),
       rootStemPct:      parseFloat(rootStemPctSlider.value),
-      tipHoverFillColor:      tipHoverFillEl.value,
-      tipHoverStrokeColor:    tipHoverStrokeEl.value,
-      tipHoverGrowthFactor:   tipHoverGrowthFactorValue,
-      tipHoverGrowth:         parseFloat(tipHoverGrowthSlider.value),
-      tipHoverMinSize:        parseFloat(tipHoverMinSizeSlider.value),
-      tipHoverFillOpacity:    parseFloat(tipHoverFillOpacitySlider.value),
-      tipHoverStrokeWidth:    parseFloat(tipHoverStrokeWidthSlider.value),
-      tipHoverStrokeOpacity:  parseFloat(tipHoverStrokeOpacitySlider.value),
-      nodeHoverFillColor:     nodeHoverFillEl.value,
-      nodeHoverStrokeColor:   nodeHoverStrokeEl.value,
-      nodeHoverGrowthFactor:  nodeHoverGrowthFactorValue,
-      nodeHoverGrowth:        parseFloat(nodeHoverGrowthSlider.value),
-      nodeHoverMinSize:       parseFloat(nodeHoverMinSizeSlider.value),
-      nodeHoverFillOpacity:   parseFloat(nodeHoverFillOpacitySlider.value),
-      nodeHoverStrokeWidth:   parseFloat(nodeHoverStrokeWidthSlider.value),
-      nodeHoverStrokeOpacity: parseFloat(nodeHoverStrokeOpacitySlider.value),
-      selectedTipStrokeColor:    selectedTipStrokeEl.value,
-      selectedTipFillColor:      selectedTipFillEl.value,
-      selectedTipGrowthFactor:   selectedTipGrowthFactorValue,
-      selectedTipGrowth:         parseFloat(selectedTipGrowthSlider.value),
-      selectedTipMinSize:        parseFloat(selectedTipMinSizeSlider.value),
-      selectedTipFillOpacity:    parseFloat(selectedTipFillOpacitySlider.value),
-      selectedTipStrokeWidth:    parseFloat(selectedTipStrokeWidthSlider.value),
-      selectedTipStrokeOpacity:  parseFloat(selectedTipStrokeOpacitySlider.value),
-      selectedNodeStrokeColor:   selectedNodeStrokeEl.value,
-      selectedNodeFillColor:     selectedNodeFillEl.value,
-      selectedNodeGrowthFactor:  selectedNodeGrowthFactorValue,
-      selectedNodeGrowth:        parseFloat(selectedNodeGrowthSlider.value),
-      selectedNodeMinSize:       parseFloat(selectedNodeMinSizeSlider.value),
-      selectedNodeFillOpacity:   parseFloat(selectedNodeFillOpacitySlider.value),
-      selectedNodeStrokeWidth:   parseFloat(selectedNodeStrokeWidthSlider.value),
-      selectedNodeStrokeOpacity: parseFloat(selectedNodeStrokeOpacitySlider.value),
       nodeBarsEnabled:    nodeBarsShowEl.value !== 'off',
       nodeBarsHpdKey:     nodeBarsShowEl.value !== 'off' ? nodeBarsShowEl.value : null,
       nodeBarsExtraHpdKeys: nodeBarsExtraShowEls.map(el => (el?.value && el.value !== 'off') ? el.value : null),
@@ -2696,6 +2505,7 @@ async function _initCore(root = document) {
     if (!themeManager.registry.has(name)) return;
     // Resolve full theme by walking the inherit chain from DEFAULT_THEME downward.
     const t = _resolveTheme(name);
+    settings.apply(t, { themeOnly: true });
     canvasBgColorEl.value   = t.canvasBgColor;
     _syncCanvasWrapperBg(t.canvasBgColor);
     branchColorEl.value     = t.branchColor;
@@ -2708,15 +2518,6 @@ async function _initCore(root = document) {
     fontSlider.value        = t.tipLabelFontSize;
     $('font-size-value').textContent    = t.tipLabelFontSize;
     labelColorEl.value         = t.tipLabelColor;
-    selectedLabelStyleEl.value = t.selectedLabelStyle;
-    selectedTipStrokeEl.value  = t.selectedTipStrokeColor;
-    selectedNodeStrokeEl.value = t.selectedNodeStrokeColor;
-    tipHoverFillEl.value       = t.tipHoverFillColor;
-    nodeHoverFillEl.value      = t.nodeHoverFillColor;
-    selectedTipFillEl.value    = t.selectedTipFillColor;
-    selectedNodeFillEl.value   = t.selectedNodeFillColor;
-    tipHoverStrokeEl.value     = t.tipHoverStrokeColor;
-    nodeHoverStrokeEl.value    = t.nodeHoverStrokeColor;
     tipSlider.value         = t.tipShapeSize;
     $('tip-size-value').textContent     = t.tipShapeSize;
     tipHaloSlider.value     = t.tipShapeHaloSize;
@@ -2730,31 +2531,7 @@ async function _initCore(root = document) {
     nodeShapeColorEl.value  = t.nodeShapeColor;
     nodeShapeBgEl.value     = t.nodeShapeBgColor;
     // Hover state
-    tipHoverGrowthFactorValue     = parseFloat(t.tipHoverGrowthFactor ?? '1');
-    tipHoverGrowthSlider.value    = t.tipHoverGrowth ?? 0;    $('tip-hover-growth-value').textContent    = t.tipHoverGrowth ?? 0;
-    tipHoverMinSizeSlider.value   = t.tipHoverMinSize;         $('tip-hover-min-size-value').textContent  = t.tipHoverMinSize;
-    tipHoverFillOpacitySlider.value   = t.tipHoverFillOpacity;    $('tip-hover-fill-opacity-value').textContent    = t.tipHoverFillOpacity;
-    tipHoverStrokeWidthSlider.value   = t.tipHoverStrokeWidth;    $('tip-hover-stroke-width-value').textContent    = t.tipHoverStrokeWidth;
-    tipHoverStrokeOpacitySlider.value = t.tipHoverStrokeOpacity;  $('tip-hover-stroke-opacity-value').textContent  = t.tipHoverStrokeOpacity;
-    nodeHoverGrowthFactorValue    = parseFloat(t.nodeHoverGrowthFactor ?? '1');
-    nodeHoverGrowthSlider.value   = t.nodeHoverGrowth ?? 0;   $('node-hover-growth-value').textContent   = t.nodeHoverGrowth ?? 0;
-    nodeHoverMinSizeSlider.value  = t.nodeHoverMinSize;        $('node-hover-min-size-value').textContent = t.nodeHoverMinSize;
-    nodeHoverFillOpacitySlider.value   = t.nodeHoverFillOpacity;   $('node-hover-fill-opacity-value').textContent   = t.nodeHoverFillOpacity;
-    nodeHoverStrokeWidthSlider.value   = t.nodeHoverStrokeWidth;   $('node-hover-stroke-width-value').textContent   = t.nodeHoverStrokeWidth;
-    nodeHoverStrokeOpacitySlider.value = t.nodeHoverStrokeOpacity; $('node-hover-stroke-opacity-value').textContent = t.nodeHoverStrokeOpacity;
     // Selected state
-    selectedTipGrowthFactorValue  = parseFloat(t.selectedTipGrowthFactor ?? '1');
-    selectedTipGrowthSlider.value   = t.selectedTipGrowth ?? 0;  $('selected-tip-growth-value').textContent   = t.selectedTipGrowth ?? 0;
-    selectedTipMinSizeSlider.value  = t.selectedTipMinSize;       $('selected-tip-min-size-value').textContent = t.selectedTipMinSize;
-    selectedTipFillOpacitySlider.value   = t.selectedTipFillOpacity;   $('selected-tip-fill-opacity-value').textContent   = t.selectedTipFillOpacity;
-    selectedTipStrokeWidthSlider.value   = t.selectedTipStrokeWidth;   $('selected-tip-stroke-width-value').textContent   = t.selectedTipStrokeWidth;
-    selectedTipStrokeOpacitySlider.value = t.selectedTipStrokeOpacity; $('selected-tip-stroke-opacity-value').textContent = t.selectedTipStrokeOpacity;
-    selectedNodeGrowthFactorValue = parseFloat(t.selectedNodeGrowthFactor ?? '1');
-    selectedNodeGrowthSlider.value  = t.selectedNodeGrowth ?? 0; $('selected-node-growth-value').textContent  = t.selectedNodeGrowth ?? 0;
-    selectedNodeMinSizeSlider.value = t.selectedNodeMinSize;      $('selected-node-min-size-value').textContent = t.selectedNodeMinSize;
-    selectedNodeFillOpacitySlider.value   = t.selectedNodeFillOpacity;   $('selected-node-fill-opacity-value').textContent   = t.selectedNodeFillOpacity;
-    selectedNodeStrokeWidthSlider.value   = t.selectedNodeStrokeWidth;   $('selected-node-stroke-width-value').textContent   = t.selectedNodeStrokeWidth;
-    selectedNodeStrokeOpacitySlider.value = t.selectedNodeStrokeOpacity; $('selected-node-stroke-opacity-value').textContent = t.selectedNodeStrokeOpacity;
     // Axis style
     axisColorEl.value         = t.axisColor;
     axisFontSizeSlider.value  = t.axisFontSize;  $('axis-font-size-value').textContent  = t.axisFontSize;
@@ -7813,240 +7590,14 @@ async function _initCore(root = document) {
     saveSettings();
   });
 
-  optionsController.on('selected-label-style', () => {
-    _markCustomTheme();
-    renderer.setSelectedLabelStyle(selectedLabelStyleEl.value);
-    saveSettings();
-  });
-
-  optionsController.on('selected-tip-stroke', ({ type }) => {
-    if (type !== 'input') return;
-    _markCustomTheme();
-    renderer.setSelectedTipStrokeColor(selectedTipStrokeEl.value);
-    saveSettings();
-    rttChart?.notifyStyleChange?.();
-  });
-
-  optionsController.on('selected-node-stroke', ({ type }) => {
-    if (type !== 'input') return;
-    _markCustomTheme();
-    renderer.setSelectedNodeStrokeColor(selectedNodeStrokeEl.value);
-    saveSettings();
-  });
-
-  optionsController.on('tip-hover-fill', ({ type }) => {
-    if (type !== 'input') return;
-    _markCustomTheme();
-    renderer.setTipHoverFillColor(tipHoverFillEl.value);
-    saveSettings();
-    rttChart?.notifyStyleChange?.();
-  });
-
-  optionsController.on('node-hover-fill', ({ type }) => {
-    if (type !== 'input') return;
-    _markCustomTheme();
-    renderer.setNodeHoverFillColor(nodeHoverFillEl.value);
-    saveSettings();
-  });
-
-  optionsController.on('selected-tip-fill', ({ type }) => {
-    if (type !== 'input') return;
-    _markCustomTheme();
-    renderer.setSelectedTipFillColor(selectedTipFillEl.value);
-    saveSettings();
-    rttChart?.notifyStyleChange?.();
-  });
-
-  optionsController.on('selected-tip-growth', ({ type }) => {
-    if (type !== 'input') return;
-    _markCustomTheme();
-    $('selected-tip-growth-value').textContent = selectedTipGrowthSlider.value;
-    renderer.setSelectedTipGrowth(parseFloat(selectedTipGrowthSlider.value));
-    saveSettings();
-    rttChart?.notifyStyleChange?.();
-  });
-
-  optionsController.on('selected-tip-min-size', ({ type }) => {
-    if (type !== 'input') return;
-    _markCustomTheme();
-    $('selected-tip-min-size-value').textContent = selectedTipMinSizeSlider.value;
-    renderer.setSelectedTipMinSize(parseFloat(selectedTipMinSizeSlider.value));
-    saveSettings();
-    rttChart?.notifyStyleChange?.();
-  });
-
-  optionsController.on('selected-tip-fill-opacity', ({ type }) => {
-    if (type !== 'input') return;
-    _markCustomTheme();
-    $('selected-tip-fill-opacity-value').textContent = selectedTipFillOpacitySlider.value;
-    renderer.setSelectedTipFillOpacity(parseFloat(selectedTipFillOpacitySlider.value));
-    saveSettings();
-    rttChart?.notifyStyleChange?.();
-  });
-
-  optionsController.on('selected-tip-stroke-width', ({ type }) => {
-    if (type !== 'input') return;
-    _markCustomTheme();
-    $('selected-tip-stroke-width-value').textContent = selectedTipStrokeWidthSlider.value;
-    renderer.setSelectedTipStrokeWidth(parseFloat(selectedTipStrokeWidthSlider.value));
-    saveSettings();
-    rttChart?.notifyStyleChange?.();
-  });
-
-  optionsController.on('selected-tip-stroke-opacity', ({ type }) => {
-    if (type !== 'input') return;
-    _markCustomTheme();
-    $('selected-tip-stroke-opacity-value').textContent = selectedTipStrokeOpacitySlider.value;
-    renderer.setSelectedTipStrokeOpacity(parseFloat(selectedTipStrokeOpacitySlider.value));
-    saveSettings();
-    rttChart?.notifyStyleChange?.();
-  });
-
-  optionsController.on('selected-node-fill', ({ type }) => {
-    if (type !== 'input') return;
-    _markCustomTheme();
-    renderer.setSelectedNodeFillColor(selectedNodeFillEl.value);
-    saveSettings();
-  });
-
-  optionsController.on('selected-node-growth', ({ type }) => {
-    if (type !== 'input') return;
-    _markCustomTheme();
-    $('selected-node-growth-value').textContent = selectedNodeGrowthSlider.value;
-    renderer.setSelectedNodeGrowth(parseFloat(selectedNodeGrowthSlider.value));
-    saveSettings();
-  });
-
-  optionsController.on('selected-node-min-size', ({ type }) => {
-    if (type !== 'input') return;
-    _markCustomTheme();
-    $('selected-node-min-size-value').textContent = selectedNodeMinSizeSlider.value;
-    renderer.setSelectedNodeMinSize(parseFloat(selectedNodeMinSizeSlider.value));
-    saveSettings();
-  });
-
-  optionsController.on('selected-node-fill-opacity', ({ type }) => {
-    if (type !== 'input') return;
-    _markCustomTheme();
-    $('selected-node-fill-opacity-value').textContent = selectedNodeFillOpacitySlider.value;
-    renderer.setSelectedNodeFillOpacity(parseFloat(selectedNodeFillOpacitySlider.value));
-    saveSettings();
-  });
-
-  optionsController.on('selected-node-stroke-width', ({ type }) => {
-    if (type !== 'input') return;
-    _markCustomTheme();
-    $('selected-node-stroke-width-value').textContent = selectedNodeStrokeWidthSlider.value;
-    renderer.setSelectedNodeStrokeWidth(parseFloat(selectedNodeStrokeWidthSlider.value));
-    saveSettings();
-  });
-
-  optionsController.on('selected-node-stroke-opacity', ({ type }) => {
-    if (type !== 'input') return;
-    _markCustomTheme();
-    $('selected-node-stroke-opacity-value').textContent = selectedNodeStrokeOpacitySlider.value;
-    renderer.setSelectedNodeStrokeOpacity(parseFloat(selectedNodeStrokeOpacitySlider.value));
-    saveSettings();
-  });
-
-  optionsController.on('tip-hover-stroke', ({ type }) => {
-    if (type !== 'input') return;
-    _markCustomTheme();
-    renderer.setTipHoverStrokeColor(tipHoverStrokeEl.value);
-    saveSettings();
-    rttChart?.notifyStyleChange?.();
-  });
-
-  optionsController.on('tip-hover-growth', ({ type }) => {
-    if (type !== 'input') return;
-    _markCustomTheme();
-    $('tip-hover-growth-value').textContent = tipHoverGrowthSlider.value;
-    renderer.setTipHoverGrowth(parseFloat(tipHoverGrowthSlider.value));
-    saveSettings();
-    rttChart?.notifyStyleChange?.();
-  });
-
-  optionsController.on('tip-hover-min-size', ({ type }) => {
-    if (type !== 'input') return;
-    _markCustomTheme();
-    $('tip-hover-min-size-value').textContent = tipHoverMinSizeSlider.value;
-    renderer.setTipHoverMinSize(parseFloat(tipHoverMinSizeSlider.value));
-    saveSettings();
-    rttChart?.notifyStyleChange?.();
-  });
-
-  optionsController.on('tip-hover-fill-opacity', ({ type }) => {
-    if (type !== 'input') return;
-    _markCustomTheme();
-    $('tip-hover-fill-opacity-value').textContent = tipHoverFillOpacitySlider.value;
-    renderer.setTipHoverFillOpacity(parseFloat(tipHoverFillOpacitySlider.value));
-    saveSettings();
-    rttChart?.notifyStyleChange?.();
-  });
-
-  optionsController.on('tip-hover-stroke-width', ({ type }) => {
-    if (type !== 'input') return;
-    _markCustomTheme();
-    $('tip-hover-stroke-width-value').textContent = tipHoverStrokeWidthSlider.value;
-    renderer.setTipHoverStrokeWidth(parseFloat(tipHoverStrokeWidthSlider.value));
-    saveSettings();
-    rttChart?.notifyStyleChange?.();
-  });
-
-  optionsController.on('tip-hover-stroke-opacity', ({ type }) => {
-    if (type !== 'input') return;
-    _markCustomTheme();
-    $('tip-hover-stroke-opacity-value').textContent = tipHoverStrokeOpacitySlider.value;
-    renderer.setTipHoverStrokeOpacity(parseFloat(tipHoverStrokeOpacitySlider.value));
-    saveSettings();
-    rttChart?.notifyStyleChange?.();
-  });
-
-  optionsController.on('node-hover-stroke', ({ type }) => {
-    if (type !== 'input') return;
-    _markCustomTheme();
-    renderer.setNodeHoverStrokeColor(nodeHoverStrokeEl.value);
-    saveSettings();
-  });
-
-  optionsController.on('node-hover-growth', ({ type }) => {
-    if (type !== 'input') return;
-    _markCustomTheme();
-    $('node-hover-growth-value').textContent = nodeHoverGrowthSlider.value;
-    renderer.setNodeHoverGrowth(parseFloat(nodeHoverGrowthSlider.value));
-    saveSettings();
-  });
-
-  optionsController.on('node-hover-min-size', ({ type }) => {
-    if (type !== 'input') return;
-    _markCustomTheme();
-    $('node-hover-min-size-value').textContent = nodeHoverMinSizeSlider.value;
-    renderer.setNodeHoverMinSize(parseFloat(nodeHoverMinSizeSlider.value));
-    saveSettings();
-  });
-
-  optionsController.on('node-hover-fill-opacity', ({ type }) => {
-    if (type !== 'input') return;
-    _markCustomTheme();
-    $('node-hover-fill-opacity-value').textContent = nodeHoverFillOpacitySlider.value;
-    renderer.setNodeHoverFillOpacity(parseFloat(nodeHoverFillOpacitySlider.value));
-    saveSettings();
-  });
-
-  optionsController.on('node-hover-stroke-width', ({ type }) => {
-    if (type !== 'input') return;
-    _markCustomTheme();
-    $('node-hover-stroke-width-value').textContent = nodeHoverStrokeWidthSlider.value;
-    renderer.setNodeHoverStrokeWidth(parseFloat(nodeHoverStrokeWidthSlider.value));
-    saveSettings();
-  });
-
-  optionsController.on('node-hover-stroke-opacity', ({ type }) => {
-    if (type !== 'input') return;
-    _markCustomTheme();
-    $('node-hover-stroke-opacity-value').textContent = nodeHoverStrokeOpacitySlider.value;
-    renderer.setNodeHoverStrokeOpacity(parseFloat(nodeHoverStrokeOpacitySlider.value));
-    saveSettings();
+  // Every table setting with a renderer setter (settings-table.js).
+  settings.bind((id, fn) => optionsController.on(id, fn), {
+    renderer: () => renderer,
+    changed(row) {
+      if (row.theme) _markCustomTheme();
+      saveSettings();
+      if (row.rtt) rttChart?.notifyStyleChange?.();
+    },
   });
 
   optionsController.on('tip-size-slider', ({ type }) => {
