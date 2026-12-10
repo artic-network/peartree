@@ -73,8 +73,13 @@ jobs:
           cp peartree/about.md                       _site/about.md
           cp peartree/help.md                        _site/help.md
           cp peartree/settings/index.html            _site/settings/index.html
+          # The URL-builder page loads these as plain modules (not the bundle):
+          # settings-schema.js imports settings-schema-generated.js and config.js,
+          # and config.js imports settings-table.js.
           cp peartree/js/settings-schema.js          _site/js/settings-schema.js
+          cp peartree/js/settings-schema-generated.js _site/js/settings-schema-generated.js
           cp peartree/js/config.js                   _site/js/config.js
+          cp peartree/js/settings-table.js           _site/js/settings-table.js
 
       - name: Configure Pages
         uses: actions/configure-pages@v5
