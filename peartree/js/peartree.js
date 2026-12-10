@@ -555,7 +555,6 @@ async function _initCore(root = document) {
   const branchShapeEl                 = $('branch-shape');
   const branchShapeDetailEl           = $('branch-shape-detail');
   const branchShapeHeightSlider       = $('branch-shape-height-slider');
-  const branchShapeWidthSlider        = $('branch-shape-width-slider');
   const branchShapeSpacingSlider      = $('branch-shape-spacing-slider');
   const branchShapeColorEl            = $('branch-shape-color');
   const branchShapeColourByEl         = $('branch-shape-colour-by');
@@ -708,35 +707,6 @@ async function _initCore(root = document) {
   let filterManager            = null;  // assigned after renderer is created
   let paletteManager           = null;  // assigned after renderer is created
 
-  function _formatBranchShapeWidth(value) {
-    const n = typeof value === 'number' ? value : parseFloat(value);
-    if (!Number.isFinite(n)) return '1';
-    return n.toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1');
-  }
-
-  const _BRANCH_SHAPE_WIDTH_MIN = 0.05;
-  const _BRANCH_SHAPE_WIDTH_MID = 1;
-  const _BRANCH_SHAPE_WIDTH_MAX = 5;
-
-  function _branchShapeWidthFromSlider(value) {
-    const position = Math.max(0, Math.min(100, typeof value === 'number' ? value : parseFloat(value) || 0)) / 100;
-    if (position <= 0.5) {
-      const t = position / 0.5;
-      return _BRANCH_SHAPE_WIDTH_MIN * Math.pow(_BRANCH_SHAPE_WIDTH_MID / _BRANCH_SHAPE_WIDTH_MIN, t);
-    }
-    const t = (position - 0.5) / 0.5;
-    return _BRANCH_SHAPE_WIDTH_MID * Math.pow(_BRANCH_SHAPE_WIDTH_MAX / _BRANCH_SHAPE_WIDTH_MID, t);
-  }
-
-  function _branchShapeWidthToSlider(value) {
-    const width = Math.max(_BRANCH_SHAPE_WIDTH_MIN, Math.min(_BRANCH_SHAPE_WIDTH_MAX, typeof value === 'number' ? value : parseFloat(value) || _BRANCH_SHAPE_WIDTH_MID));
-    if (width <= _BRANCH_SHAPE_WIDTH_MID) {
-      const t = Math.log(width / _BRANCH_SHAPE_WIDTH_MIN) / Math.log(_BRANCH_SHAPE_WIDTH_MID / _BRANCH_SHAPE_WIDTH_MIN);
-      return Math.round(Math.max(0, Math.min(50, t * 50)));
-    }
-    const t = Math.log(width / _BRANCH_SHAPE_WIDTH_MID) / Math.log(_BRANCH_SHAPE_WIDTH_MAX / _BRANCH_SHAPE_WIDTH_MID);
-    return Math.round(Math.max(50, Math.min(100, 50 + t * 50)));
-  }
   const nodeBarsFilterEl      = $('node-bars-filter');
   const nodeLabelsFilterEl    = $('node-labels-filter');
   const branchLabelsFilterEl  = $('branch-labels-filter');
@@ -1228,24 +1198,12 @@ async function _initCore(root = document) {
       legendAnnotation2: legend2AnnotEl.value,
       legendAnnotation3: legend3AnnotEl.value,
       legendAnnotation4: legend4AnnotEl.value,
-      axisShow:           axisShowEl.value,
       axisDateAnnotation: axisDateAnnotEl.value,
-      axisDateFormat:     axisDateFmtEl.value,
-      axisMajorInterval:    axisMajorIntervalEl.value,
-      axisMinorInterval:    axisMinorIntervalEl.value,
-      axisMajorLabelFormat: axisMajorLabelEl.value,
-      axisMinorLabelFormat: axisMinorLabelEl.value,
-      rttMajorInterval:     rttMajorIntervalEl.value,
-      rttMinorInterval:     rttMinorIntervalEl.value,
       introAnimation:     introAnimationSetting,
       disableAnimations:  disableAnimationsSetting,
       animationTipThreshold: animationTipThresholdSetting,
       tipLabelShow:       tipLabelShow.value,
       tipLabelShapeColourBy: tipLabelShapeColourBy.value,
-      branchShape:                 branchShapeEl?.value || 'off',
-      branchShapeWidth:            branchShapeWidthSlider?.value ?? DEFAULT_SETTINGS.branchShapeWidth,
-      branchShapeColourBy:         branchShapeColourByEl?.value ?? '',
-      branchShapeCountBy:          branchShapeCountByEl?.value || '',
       nodeLabelAnnotation: nodeLabelShowEl.value,
       nodeLabelColourBy:   nodeLabelColourBy.value,
       branchLabelAnnotation: branchLabelShowEl.value,
@@ -1370,37 +1328,13 @@ async function _initCore(root = document) {
   function _applyVisualSettingsFromFile(s) {
     if (!s) return;
     settings.apply(s);
-    // Settings that used to be restored only by the startup block, so a theme
-    // applied afterwards overwrote them and tree-embedded settings never set them.
-    {
-      const setV = (el, v, labelId) => {
-        if (v == null || v === '' || !el) return;
-        el.value = v;
-        const lbl = labelId && $(labelId);
-        if (lbl) lbl.textContent = v;
-      };
-      if (s.rttMajorInterval || s.rttMinorInterval) {
-        setV(rttMajorIntervalEl, s.rttMajorInterval);
-        _updateRttMinorOptions(rttMajorIntervalEl.value, s.rttMinorInterval || rttMinorIntervalEl.value);
-      }
+    // The minor intervals on offer depend on the major interval.
+    if (s.rttMajorInterval || s.rttMinorInterval) {
+      _updateRttMinorOptions(rttMajorIntervalEl.value, s.rttMinorInterval || rttMinorIntervalEl.value);
     }
     if (s.canvasBgColor) _syncCanvasWrapperBg(s.canvasBgColor);
     // Older files stored a single second tip-label shape.
     if (!Array.isArray(s.tipLabelShapesExtra) && s.tipLabelShape2) tipLabelShapeExtraEls[0].value = s.tipLabelShape2;
-    if (branchShapeEl && s.branchShape) _setBranchShapeValue(branchShapeEl, s.branchShape);
-    if (branchShapeWidthSlider && s.branchShapeWidth != null) {
-      branchShapeWidthSlider.value = _branchShapeWidthToSlider(s.branchShapeWidth);
-      $('branch-shape-width-value').textContent = _formatBranchShapeWidth(s.branchShapeWidth);
-    }
-    if (branchShapeColourByEl && s.branchShapeColourBy != null) branchShapeColourByEl.value = s.branchShapeColourBy;
-    if (branchShapeCountByEl && s.branchShapeCountBy != null) branchShapeCountByEl.value = s.branchShapeCountBy;
-    // Axis non-annotation settings
-    if (s.axisShow) axisShowEl.value = (s.axisShow === 'on') ? 'forward' : s.axisShow;
-    if (s.axisDateFormat)        axisDateFmtEl.value       = s.axisDateFormat;
-    if (s.axisMajorInterval)     axisMajorIntervalEl.value = s.axisMajorInterval;
-    if (s.axisMinorInterval)     axisMinorIntervalEl.value = s.axisMinorInterval;
-    if (s.axisMajorLabelFormat)  axisMajorLabelEl.value   = s.axisMajorLabelFormat;
-    if (s.axisMinorLabelFormat)  axisMinorLabelEl.value   = s.axisMinorLabelFormat;
     // RTT chart appearance — these are theme keys set by applyTheme(); must be
     // re-applied here so that saved/init values win over the theme defaults.
     // Note: legendAnnotation2/3/4 are annotation-dependent and restored later in loadTree.
@@ -1473,15 +1407,9 @@ async function _initCore(root = document) {
     legend3AnnotEl.value     = '';
     legend4AnnotEl.value     = '';
     // legendTextColor is set by applyTheme(defaultTheme) above — do not override with a hardcoded default.
-    axisShowEl.value         = DEFAULT_SETTINGS.axisShow;
     // Calibrate (axisDateAnnotation) is tree-specific / auto-set — not reset here.
     axisDateFmtRow.style.display = 'none';
-    axisDateFmtEl.value      = DEFAULT_SETTINGS.axisDateFormat;
     _updateTimeOption();
-    axisMajorIntervalEl.value    = DEFAULT_SETTINGS.axisMajorInterval;
-    axisMinorIntervalEl.value    = DEFAULT_SETTINGS.axisMinorInterval;
-    axisMajorLabelEl.value       = DEFAULT_SETTINGS.axisMajorLabelFormat;
-    axisMinorLabelEl.value       = DEFAULT_SETTINGS.axisMinorLabelFormat;
     introAnimationSetting = DEFAULT_SETTINGS.introAnimation;
     disableAnimationsSetting = !!DEFAULT_SETTINGS.disableAnimations;
     {
@@ -1490,7 +1418,6 @@ async function _initCore(root = document) {
     }
     _updateMinorOptions(DEFAULT_SETTINGS.axisMajorInterval, DEFAULT_SETTINGS.axisMinorInterval);
     // RTT date/interval controls — visual RTT appearance is set by applyTheme(defaultTheme) above.
-    rttMajorIntervalEl.value = DEFAULT_SETTINGS.rttMajorInterval;
     _updateRttMinorOptions(DEFAULT_SETTINGS.rttMajorInterval, DEFAULT_SETTINGS.rttMinorInterval);
     nodeLabelShowEl.value     = DEFAULT_SETTINGS.nodeLabelAnnotation;
     branchLabelShowEl.value   = DEFAULT_SETTINGS.branchLabelAnnotation;
@@ -1500,13 +1427,6 @@ async function _initCore(root = document) {
     if (nodeLabelDpEl)   nodeLabelDpEl.value   = '';
     tipLabelShapeColorEl.value   = '#aaaaaa';
     tipLabelShapeColourBy.value  = '';
-    if (branchShapeEl) branchShapeEl.value = DEFAULT_SETTINGS.branchShape;
-    if (branchShapeWidthSlider) {
-      branchShapeWidthSlider.value = _branchShapeWidthToSlider(DEFAULT_SETTINGS.branchShapeWidth);
-      $('branch-shape-width-value').textContent = _formatBranchShapeWidth(DEFAULT_SETTINGS.branchShapeWidth);
-    }
-    if (branchShapeColourByEl) branchShapeColourByEl.value = '';
-    if (branchShapeCountByEl) branchShapeCountByEl.value = DEFAULT_SETTINGS.branchShapeCountBy;
 
     if (renderer) {
       renderer.setTipColourBy(null);
@@ -1718,14 +1638,9 @@ async function _initCore(root = document) {
       tipLabelAnnotation: _isTipNameValue(tipLabelShow.value) ? null
                         : tipLabelShow.value === 'off'   ? null
                         : tipLabelShow.value,
-      branchShape:              branchShapeEl?.value || 'off',
-      branchShapeWidth:         _branchShapeWidthFromSlider(branchShapeWidthSlider?.value ?? 50),
-      branchShapeColourBy:      branchShapeColourByEl?.value || null,
-      branchShapeCountBy:       branchShapeCountByEl?.value || null,
       nodeLabelAnnotation: nodeLabelShowEl.value || null,
       branchLabelAnnotation: branchLabelShowEl.value || null,
       calCalibration:      calibration?.isActive ? calibration : null,
-      calDateFormat:       axisDateFmtEl.value,
       introAnimation:      introAnimationSetting,
       disableAnimations:   disableAnimationsSetting,
       animationTipThreshold: animationTipThresholdSetting,
@@ -2486,11 +2401,7 @@ async function _initCore(root = document) {
     axisRenderer.setVisible(true);
   }
   // Restore tick options
-  if (_saved.axisMajorInterval)    axisMajorIntervalEl.value    = _saved.axisMajorInterval;
   _updateMinorOptions(axisMajorIntervalEl.value, _saved.axisMinorInterval || 'off');
-  if (_saved.axisMajorLabelFormat) axisMajorLabelEl.value       = _saved.axisMajorLabelFormat;
-  if (_saved.axisMinorLabelFormat) axisMinorLabelEl.value       = _saved.axisMinorLabelFormat;
-  if (_saved.axisDateFormat)       axisDateFmtEl.value          = _saved.axisDateFormat;
 
   // Hide the initial loading overlay; the Open Tree modal replaces it on startup
   if (loadingEl) {
@@ -6664,7 +6575,21 @@ async function _initCore(root = document) {
         renderer.setTipLabelShapeExtraColourBy(i, v || null);
         _updateConfigureBtn(tipLabelShapeExtraConfigureRows[i], v);
       },
-      branchShapeMode:     (row, v, i) => { _onBranchShapeModeChange(i + 1); _applyBranchShapeSettings(); },
+      branchShapeMode:     (row, v, i) => { _onBranchShapeModeChange(i == null ? 0 : i + 1); _applyBranchShapeSettings(); },
+      branchShapeColourBy: (row, v) => {
+        _updateConfigureBtn(branchShapeConfigureRow, branchShapeColourByEl.value);
+        _applyBranchShapeSettings();
+      },
+      axis:                () => applyAxis(),
+      axisTicks:           () => applyTickOptions(),
+      axisMajorInterval:   () => {
+        _updateMinorOptions(axisMajorIntervalEl.value, axisMinorIntervalEl.value);
+        applyTickOptions();
+      },
+      rttMajorInterval:    () => {
+        _updateRttMinorOptions(rttMajorIntervalEl.value, rttMinorIntervalEl.value);
+        rttChart?.notifyCalibrationChange?.();
+      },
       branchShapeExtraColourBy: (row, v, i) => {
         _updateConfigureBtn(branchShapeExtraConfigureRows[i], branchShapeExtraColourBys[i].value);
         _applyBranchShapeSettings();
@@ -6899,24 +6824,10 @@ async function _initCore(root = document) {
     saveSettings();
   };
 
-  optionsController.on('branch-shape', () => {
-    _onBranchShapeModeChange(0);
-    _applyBranchShapeSettings();
-  });
   optionsController.on('branch-shape-mutation', () => {
     _onBranchShapeModeChange(0, { fromMutationSelect: true });
     _applyBranchShapeSettings();
   });
-  optionsController.on('branch-shape-width-slider', ({ type }) => {
-    if (type !== 'input') return;
-    $('branch-shape-width-value').textContent = _formatBranchShapeWidth(_branchShapeWidthFromSlider(branchShapeWidthSlider.value));
-    _applyBranchShapeSettings();
-  });
-  optionsController.on('branch-shape-colour-by', () => {
-    _updateConfigureBtn(branchShapeConfigureRow, branchShapeColourByEl.value);
-    _applyBranchShapeSettings();
-  });
-  optionsController.on('branch-shape-count-by', () => _applyBranchShapeSettings());
   optionsController.on('branch-shape-configure-btn', ({ type }) => {
     if (type !== 'click') return;
     openAnnotConfig(branchShapeColourByEl?.value);
@@ -7238,7 +7149,6 @@ async function _initCore(root = document) {
     _syncControlVisibility();
   }
 
-  optionsController.on('axis-show', applyAxis);
 
   function _applyAxisRangeImmediate() {
     if (_axisRangeApplyTimer) {
@@ -7446,21 +7356,6 @@ async function _initCore(root = document) {
     rttMinorIntervalEl.value = list.some(o => o[0] === keepVal) ? keepVal : 'off';
   }
 
-  optionsController.on('axis-major-interval', () => {
-    _updateMinorOptions(axisMajorIntervalEl.value, axisMinorIntervalEl.value);
-    applyTickOptions();
-  });
-  optionsController.on('axis-minor-interval', applyTickOptions);
-  optionsController.on('axis-major-label', applyTickOptions);
-  optionsController.on('axis-minor-label', applyTickOptions);
-  optionsController.on('axis-date-format', applyTickOptions);
-
-  optionsController.on('rtt-major-interval', () => {
-    _updateRttMinorOptions(rttMajorIntervalEl.value, rttMinorIntervalEl.value);
-    rttChart?.notifyCalibrationChange?.();
-    saveSettings();
-  });
-  optionsController.on('rtt-minor-interval', () => { rttChart?.notifyCalibrationChange?.(); saveSettings(); });
 
   optionsController.on('axis-date-annotation', () => {
     // Recompute OLS calibration; onCalibrationChange syncs axisDateFmtRow, _updateTimeOption,

@@ -26,6 +26,7 @@
 
 - **Reset Settings** now also resets the branch label position, and leaves the branch shape halo colour at the theme's value instead of a fixed dark colour, so a reset matches a fresh session.
 - **Reset Settings** now also turns off tip labels 2–4 and resets their layout.
+- **Branch shape width** is now kept when the page is reloaded and when settings are read from a tree file; it used to jump to the maximum width.
 - The value shown beside a slider now always matches the slider's actual setting after a theme or saved settings are applied (the node bar fill opacity showed 0.22 while the slider was at 0.2).
 - A user theme's default clade highlight colour is now applied; previously it was ignored.
 - Changing the main typeface no longer clears the style chosen for labels, legend or axes that have their own typeface; only those following the main typeface are updated (and branch labels now are too).

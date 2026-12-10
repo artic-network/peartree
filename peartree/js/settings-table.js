@@ -28,6 +28,14 @@
 //   label     (value) => text for the control's value label (range rows)
 //   labelId   id of the value label (default: id without '-slider', + '-value')
 //   fallback  'value' rows: used when a theme or file has no value
+//   fill      stored in place of an empty control
+//   blank     an empty string is a real value (restored, not skipped)
+//   migrate   (value) => value, applied to values read from a file
+//   writer    named controller function used to put a value into the control
+//   toRenderer  maps the stored value to the renderer's form
+//   scale     { toControl, fromControl, format }: the control holds a position,
+//             the setting the value it stands for
+//   reset     value Reset Settings uses instead of the DEFAULT_SETTINGS entry
 //
 // A row with none of set / effect / rtt keeps a hand-written change handler in
 // peartree.js; the table still reads, writes and restores it.
@@ -42,6 +50,31 @@ const value = (key, extra)      => ({ key, kind: 'value', ...extra });
 
 const T   = { theme: true };
 const pct = (v) => v + '%';
+const offNull = (v) => (v && v !== 'off' ? v : null);
+const orNull  = (v) => v || null;
+
+/**
+ * Branch shape width: a multiple of the shape's height, on a slider whose
+ * midpoint is 1 and whose halves are logarithmic (0.05–1 and 1–5).
+ */
+const WIDTH_MIN = 0.05, WIDTH_MID = 1, WIDTH_MAX = 5;
+export const BRANCH_SHAPE_WIDTH_SCALE = {
+  fromControl(position) {
+    const p = Math.max(0, Math.min(100, parseFloat(position) || 0)) / 100;
+    return p <= 0.5
+      ? WIDTH_MIN * Math.pow(WIDTH_MID / WIDTH_MIN, p / 0.5)
+      : WIDTH_MID * Math.pow(WIDTH_MAX / WIDTH_MID, (p - 0.5) / 0.5);
+  },
+  toControl(value) {
+    const w = Math.max(WIDTH_MIN, Math.min(WIDTH_MAX, parseFloat(value) || WIDTH_MID));
+    return w <= WIDTH_MID
+      ? Math.round(50 * Math.log(w / WIDTH_MIN) / Math.log(WIDTH_MID / WIDTH_MIN))
+      : Math.round(50 + 50 * Math.log(w / WIDTH_MID) / Math.log(WIDTH_MAX / WIDTH_MID));
+  },
+  format(value) {
+    return Number.isFinite(value) ? value.toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1') : '1';
+  },
+};
 
 const kebab = (s) => s.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase());
 const cap   = (s) => s[0].toUpperCase() + s.slice(1);
@@ -113,7 +146,12 @@ export const SETTINGS = [
 
   // ── Branch shapes ─────────────────────────────────────────────────────────
   // _applyBranchShapeSettings() pushes the whole group to the renderer.
+  select('branchShape', 'branch-shape', { fill: 'off', writer: 'branchShape', effect: 'branchShapeMode' }),
+  select('branchShapeColourBy', 'branch-shape-colour-by',
+    { blank: true, reset: '', toRenderer: orNull, effect: 'branchShapeColourBy' }),
+  select('branchShapeCountBy', 'branch-shape-count-by', { blank: true, toRenderer: orNull, effect: 'branchShape' }),
   ...[
+    range('branchShapeWidth',      'branch-shape-width-slider', { scale: BRANCH_SHAPE_WIDTH_SCALE }),
     irange('branchShapeHeightPct', 'branch-shape-height-slider'),
     select('branchShapeAlign',     'branch-shape-align'),
     irange('branchShapeSpacing',   'branch-shape-spacing-slider'),
@@ -184,6 +222,15 @@ export const SETTINGS = [
   irange('axisFontSize',  'axis-font-size-slider',  { ...T, renderer: false, effect: 'axisStyle' }),
   range('axisLineWidth',  'axis-line-width-slider', { ...T, renderer: false, effect: 'axisStyle' }),
 
+  select('axisShow', 'axis-show',
+    { renderer: false, migrate: (v) => (v === 'on' ? 'forward' : v), effect: 'axis' }),
+  select('axisDateFormat',       'axis-date-format',    { renderer: 'calDateFormat', effect: 'axisTicks' }),
+  // The minor intervals on offer depend on the major interval.
+  select('axisMajorInterval',    'axis-major-interval', { renderer: false, effect: 'axisMajorInterval' }),
+  select('axisMinorInterval',    'axis-minor-interval', { renderer: false, effect: 'axisTicks' }),
+  select('axisMajorLabelFormat', 'axis-major-label',    { renderer: false, effect: 'axisTicks' }),
+  select('axisMinorLabelFormat', 'axis-minor-label',    { renderer: false, effect: 'axisTicks' }),
+
   // ── Root-to-tip chart ─────────────────────────────────────────────────────
   // The chart reads its controls itself; a change only has to tell it to restyle.
   ...[
@@ -207,6 +254,8 @@ export const SETTINGS = [
     range('rttAxisLineWidth',         'rtt-axis-line-width-slider',         { ...T }),
   ].map((row) => ({ ...row, renderer: false, rtt: true })),
   select('rttDateFormat',       'rtt-date-format', { renderer: false, effect: 'rttCalibration' }),
+  select('rttMajorInterval',    'rtt-major-interval', { renderer: false, effect: 'rttMajorInterval' }),
+  select('rttMinorInterval',    'rtt-minor-interval', { renderer: false, effect: 'rttCalibration' }),
   select('rttMajorLabelFormat', 'rtt-major-label', { renderer: false, effect: 'rttCalibration' }),
   select('rttMinorLabelFormat', 'rtt-minor-label', { renderer: false, effect: 'rttCalibration' }),
 
@@ -266,8 +315,6 @@ export const TYPEFACE_SETTINGS = [
 //   effect      controller effect, called with (row, value, index)
 //   sync        re-run control visibility after a change
 const set234 = (f) => [2, 3, 4].map(f);
-const offNull = (v) => (v && v !== 'off' ? v : null);
-const orNull  = (v) => v || null;
 const list = (key, ids, kind, extra) => ({ key, ids, kind, ...extra });
 
 /** Number of extra tip-label shapes (shapes 2–10). */
@@ -349,16 +396,31 @@ export function createSettings({ $, rows = SETTINGS, typefaces = TYPEFACE_SETTIN
   const syncLabel = (row) => {
     if (row.kind !== 'range') return;
     const lbl = labelEl(row), e = el(row);
-    if (lbl && e) lbl.textContent = row.label ? row.label(e.value) : e.value;
+    if (!lbl || !e) return;
+    if (row.scale) lbl.textContent = row.scale.format(row.scale.fromControl(e.value));
+    else lbl.textContent = row.label ? row.label(e.value) : e.value;
   };
 
   /** The setting as stored (a string, like a control's value). */
   const raw = (row) => {
     if (row.kind === 'value') return String(values.get(row.key));
-    return row.num === 'intOrNull' ? _toNum(row, el(row)?.value) : el(row)?.value;
+    const v = el(row)?.value;
+    if (row.scale) return String(+row.scale.fromControl(v).toFixed(4));
+    if (row.fill != null) return v || row.fill;
+    return row.num === 'intOrNull' ? _toNum(row, v) : v;
   };
   /** The setting as the renderer wants it. */
-  const typed = (row) => (row.kind === 'value' ? values.get(row.key) : _toNum(row, el(row)?.value));
+  const typed = (row) => {
+    if (row.kind === 'value') return values.get(row.key);
+    if (row.scale) return row.scale.fromControl(el(row)?.value);
+    return row.toRenderer ? row.toRenderer(raw(row)) : _toNum(row, el(row)?.value);
+  };
+  /** Put a value into a row's control, whatever it is. */
+  const put = (row, e, v) => {
+    if (row.writer) writers[row.writer](e, v);
+    else e.value = String(row.scale ? row.scale.toControl(v) : v);
+    syncLabel(row);
+  };
 
   /** Put one value into its control (and label).  Missing values are left alone. */
   const write = (row, v) => {
@@ -368,10 +430,10 @@ export function createSettings({ $, rows = SETTINGS, typefaces = TYPEFACE_SETTIN
     }
     const e = el(row);
     if (!e) return;
-    // Sliders accept 0; colours and selects ignore empty strings.
-    if (row.kind === 'range' || row.num === 'intOrNull' ? v == null : !v) return;
-    e.value = String(v);
-    syncLabel(row);
+    // Sliders accept 0, and '' is a real value for `blank` rows; other
+    // colours and selects ignore empty strings.
+    if (row.kind === 'range' || row.num === 'intOrNull' || row.blank ? v == null : !v) return;
+    put(row, e, row.migrate ? row.migrate(v) : v);
   };
 
   // ── List rows ───────────────────────────────────────────────────────────────
@@ -495,11 +557,10 @@ export function createSettings({ $, rows = SETTINGS, typefaces = TYPEFACE_SETTIN
      */
     applyDefaults(defaults) {
       for (const row of rows) {
-        if (row.theme || row.kind === 'value' || !(row.key in defaults)) continue;
+        if (row.theme || row.kind === 'value') continue;
+        if (row.reset === undefined && !(row.key in defaults)) continue;
         const e = el(row);
-        if (!e) continue;
-        e.value = defaults[row.key] ?? '';
-        syncLabel(row);
+        if (e) put(row, e, row.reset ?? defaults[row.key] ?? '');
       }
       for (const row of lists) {
         if (row.themeKeys) continue;
