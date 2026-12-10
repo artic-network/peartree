@@ -105,11 +105,11 @@ const marker = (p, rtt) => {
 
 export const SETTINGS = [
   // ── Tree and branches ─────────────────────────────────────────────────────
-  color('canvasBgColor', 'canvas-bg-color', { ...T, renderer: 'bgColor' }),
-  range('rootStemPct',   'root-stem-pct-slider', { label: pct }),
+  color('canvasBgColor', 'canvas-bg-color', { ...T, renderer: 'bgColor', set: 'setBgColor', effect: 'canvasBg', rtt: true }),
+  range('rootStemPct',   'root-stem-pct-slider', { label: pct, effect: 'rootStem' }),
   color('branchColor',   'branch-color',    { ...T, set: 'setBranchColor' }),
   range('branchWidth',   'branch-width-slider', { ...T, set: 'setBranchWidth' }),
-  range('elbowRadius',   'elbow-radius-slider', T),
+  range('elbowRadius',   'elbow-radius-slider', { ...T, effect: 'elbowRadius' }),
 
   // ── Tip labels ────────────────────────────────────────────────────────────
   irange('tipLabelFontSize', 'font-size-slider', { ...T, set: 'setFontSize' }),
@@ -119,7 +119,7 @@ export const SETTINGS = [
   places('tipLabelDecimalPlaces', 'tip-label-decimal-places', { effect: 'rendererSettings' }),
 
   // ── Tip-label shapes ──────────────────────────────────────────────────────
-  select('tipLabelShape',           'tip-label-shape'),
+  select('tipLabelShape',           'tip-label-shape', { effect: 'tipLabelShapes' }),
   color('tipLabelShapeColor',       'tip-label-shape-color', { ...T, inherit: 'tipShapeColor', set: 'setTipLabelShapeColor' }),
   irange('tipLabelShapeSize',       'tip-label-shape-size-slider',        { set: 'setTipLabelShapeSize' }),
   irange('tipLabelShapeMarginLeft', 'tip-label-shape-margin-left-slider', { set: 'setTipLabelShapeMarginLeft' }),
@@ -180,7 +180,7 @@ export const SETTINGS = [
   // ── Collapsed clades ──────────────────────────────────────────────────────
   // 'collapsedSize' effects change the space a clade shape needs, so they may
   // re-lay-out the tree; 'rendererSettings' effects only repaint.
-  select('collapsedCladeShape',         'collapsed-clade-shape'),
+  select('collapsedCladeShape',         'collapsed-clade-shape', { effect: 'collapsedShape' }),
   select('collapsedCladeSizeBy',        'collapsed-clade-size-by',         { effect: 'collapsedSize' }),
   select('collapsedCladePosition',      'collapsed-clade-position',        { effect: 'rendererSettings' }),
   irange('collapsedCladeMaxSize',       'collapsed-clade-max-size-slider', { effect: 'collapsedSize' }),
@@ -207,7 +207,7 @@ export const SETTINGS = [
   value('cladeHighlightColour', { ...T, fallback: '#ffaa00' }),
 
   // ── Legend ────────────────────────────────────────────────────────────────
-  color('legendTextColor',   'legend-text-color',         { ...T, renderer: false, inherit: 'tipLabelColor' }),
+  color('legendTextColor',   'legend-text-color',         { ...T, renderer: false, inherit: 'tipLabelColor', effect: 'legendTextColor' }),
   irange('legendFontSize',   'legend-font-size-slider',   { ...T, renderer: false, effect: 'legend' }),
   irange('legendSpacing',    'legend-spacing-slider',     { renderer: false, effect: 'legend' }),
   irange('legendHeightPct',  'legend-height-pct-slider',  { renderer: false, label: pct, effect: 'legend' }),

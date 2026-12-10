@@ -492,7 +492,6 @@ async function _initCore(root = document) {
   const nodeBarsExtraDetailEls = [2, 3, 4].map(n => $(`node-bars-${n}-detail`));
   const legendDetailEl      = $('legend-detail');
   const axisDetailEl        = $('axis-detail');
-  const rootStemPctSlider    = $('root-stem-pct-slider');
   // Animation policy is not user-adjustable from the palette; keep values in state.
   let introAnimationSetting = DEFAULT_SETTINGS.introAnimation;
   let disableAnimationsSetting = !!DEFAULT_SETTINGS.disableAnimations;
@@ -502,12 +501,8 @@ async function _initCore(root = document) {
   })();
   const fontFamilyEl        = $('font-family-select');
   const fontTypefaceStyleEl = $('font-typeface-style-select');
-  const tipLabelTypefaceEl  = $('typeface-select');
-  const typefaceStyleEl     = $('typeface-style-select');
   const nodeLabelTypefaceEl      = $('node-label-typeface-select');
   const nodeLabelTypefaceStyleEl = $('node-label-typeface-style-select');
-  const collapsedCladeTypefaceEl      = $('collapsed-clade-typeface-select');
-  const collapsedCladeTypefaceStyleEl = $('collapsed-clade-typeface-style-select');
   const legendTypefaceStyleEl  = $('legend-typeface-style-select');
   const axisTypefaceStyleEl    = $('axis-typeface-style-select');
   const rttAxisTypefaceStyleEl = $('rtt-axis-typeface-style-select');
@@ -554,12 +549,9 @@ async function _initCore(root = document) {
   const tipLabelShapeDetailEl        = $('tip-label-shape-detail');
   const branchShapeEl                 = $('branch-shape');
   const branchShapeDetailEl           = $('branch-shape-detail');
-  const branchShapeHeightSlider       = $('branch-shape-height-slider');
-  const branchShapeSpacingSlider      = $('branch-shape-spacing-slider');
   const branchShapeColorEl            = $('branch-shape-color');
   const branchShapeColourByEl         = $('branch-shape-colour-by');
   const branchShapeCountByEl          = $('branch-shape-count-by');
-  const branchShapeHaloSlider         = $('branch-shape-halo-slider');
   const branchShapeConfigureRow       = $('branch-shape-configure-row');
   const branchShapeExtraEls           = settings.controls('branchShapesExtra');
   const branchShapeExtraColors        = settings.controls('branchShapesExtraColors');
@@ -6491,23 +6483,7 @@ async function _initCore(root = document) {
     else _syncThemeButtons();
   });
 
-  optionsController.on('canvas-bg-color', ({ type }) => {
-    if (type !== 'input') return;
-    _markCustomTheme();
-    renderer.setBgColor(canvasBgColorEl.value);
-    _syncCanvasWrapperBg(canvasBgColorEl.value);
-    rttChart?.notifyStyleChange?.();
-    saveSettings();
-  });
 
-  optionsController.on('elbow-radius-slider', ({ type }) => {
-    if (type !== 'input') return;
-    _markCustomTheme();
-    $('elbow-radius-value').textContent = elbowRadiusSlider.value;
-    renderer.elbowRadius = parseFloat(elbowRadiusSlider.value);
-    renderer._dirty = true;
-    saveSettings();
-  });
 
   // Change handlers for every table setting that names a setter, an effect or
   // rtt (settings-table.js).  Effects are the shared "apply" functions below.
@@ -6540,6 +6516,21 @@ async function _initCore(root = document) {
       },
       axis:                () => applyAxis(),
       filterSelects:       () => _applyFilterSelects(),
+      canvasBg:            (row, v) => _syncCanvasWrapperBg(v),
+      elbowRadius:         (row, v) => { renderer.elbowRadius = v; renderer._dirty = true; },
+      rootStem:            (row, v) => {
+        if (!renderer) return;
+        renderer.rootStemPct = v;
+        renderer._updateScaleX();
+        renderer._dirty = true;
+      },
+      collapsedShape:      () => {
+        _syncCollapsedShapeRows();
+        // Span applies only to clade triangles, so the row heights can change with the shape.
+        if (renderer && graph && (renderer._collapsedCladeSpan !== _collapsedSpanFraction() || _collapsedSpacingOn())) _relayoutCollapsedSpan();
+        else _applyRendererSettings();
+      },
+      legendTextColor:     (row, v) => legendRenderer.setTextColor(v),
       axisTicks:           () => applyTickOptions(),
       axisMajorInterval:   () => {
         _updateMinorOptions(axisMajorIntervalEl.value, axisMinorIntervalEl.value);
@@ -6632,7 +6623,7 @@ async function _initCore(root = document) {
     const schema = renderer?._annotationSchema ?? new Map();
     _updateLabelDpRow(branchLabelDpRowEl, branchLabelShowEl.value, schema);
     renderer?.setBranchLabelAnnotation(branchLabelShowEl.value || null);
-    saveSettings(); _markCustomTheme();
+    saveSettings();
     _syncControlVisibility();
   });
 
@@ -6640,7 +6631,7 @@ async function _initCore(root = document) {
     const schema = renderer?._annotationSchema ?? new Map();
     _updateLabelDpRow(nodeLabelDpRowEl, nodeLabelShowEl.value, schema);
     renderer?.setNodeLabelAnnotation(nodeLabelShowEl.value || null);
-    saveSettings(); _markCustomTheme();
+    saveSettings();
     _syncControlVisibility();
   });
 
@@ -6744,12 +6735,6 @@ async function _initCore(root = document) {
     }
   }
 
-  optionsController.on('tip-label-shape', () => {
-    optionsVisibility.evaluate();
-    _syncTipLabelShapeCascadeToRenderer();
-    _syncControlVisibility();
-    saveSettings(); _markCustomTheme();
-  });
 
   optionsController.on('tip-label-shape-colour-by', () => {
     renderer.setTipLabelShapeColourBy(tipLabelShapeColourBy.value || null);
@@ -6927,12 +6912,6 @@ async function _initCore(root = document) {
     openAnnotConfig(legend4AnnotEl?.value);
   });
 
-  optionsController.on('legend-text-color', ({ type }) => {
-    if (type !== 'input') return;
-    _markCustomTheme();
-    legendRenderer.setTextColor(legendTextColorEl.value);
-    saveSettings();
-  });
   // ── Axis controls ─────────────────────────────────────────────────────────
 
   /**
@@ -7250,28 +7229,12 @@ async function _initCore(root = document) {
     renderer.setDataAnimated(layout.nodes, layout.nodeMap, layout.maxX, layout.maxY, { immediate: true });
     if (wasInFitLabels) renderer.fitLabels();
   }
-  optionsController.on('collapsed-clade-shape', () => {
-    _syncCollapsedShapeRows();
-    // Span applies only to clade triangles, so the row heights can change with the shape.
-    if (renderer && graph && (renderer._collapsedCladeSpan !== _collapsedSpanFraction() || _collapsedSpacingOn())) _relayoutCollapsedSpan();
-    else if (renderer) { renderer.setSettings(_buildRendererSettings()); renderer._dirty = true; }
-    saveSettings();
-  });
   // With Spacing on, the rows depend on the window height: re-space after a resize.
   let _spacingResizeTimer = null;
   window.addEventListener('resize', () => {
     if (!_collapsedSpacingOn()) return;
     clearTimeout(_spacingResizeTimer);
     _spacingResizeTimer = setTimeout(() => { if (_collapsedSpacingOn()) _relayoutCollapsedSpan(); }, 200);
-  });
-  optionsController.on('root-stem-pct-slider', ({ type }) => {
-    if (type !== 'input') return;
-    $('root-stem-pct-value').textContent = rootStemPctSlider.value + '%';
-    if (!renderer) { saveSettings(); return; }
-    renderer.rootStemPct = parseFloat(rootStemPctSlider.value);
-    renderer._updateScaleX();
-    renderer._dirty = true;
-    saveSettings();
   });
 
   function _showDateTickRows(visible) {
