@@ -1,3 +1,5 @@
+import { TABLE_THEME_KEYS } from './settings-table.js';
+
 /** Path to the bundled example tree, relative to the peartree/ directory.
  *  @deprecated Use EXAMPLE_DATASETS[0].path instead. */
 export const EXAMPLE_TREE_PATH = 'data/ebov.tree';
@@ -99,64 +101,20 @@ export const PEARTREE_BASE_URL = 'http://peartree.live/';
  * are filled in from the base theme at applyTheme() time.
  */
 export const REQUIRED_THEME_KEYS = [
-  // Tree
-  'canvasBgColor',
-  // Branches
-  'branchColor', 'branchWidth', 'elbowRadius',
-  // Tip Labels
-  'tipLabelFontSize', 'tipLabelColor',
-  // Label Shapes
-  'tipLabelShapeColor',
-  // Tip Shapes
-  'tipShapeSize', 'tipShapeColor', 'tipShapeHaloSize', 'tipShapeBgColor',
-  // Node Shapes
-  'nodeShapeSize', 'nodeShapeColor', 'nodeShapeHaloSize', 'nodeShapeBgColor',
-  // Branch Shapes
-  'branchShapeColor', 'branchShapeHaloColor', 'branchShape2Color', 'branchShape3Color', 'branchShape4Color',
-  // Node Labels
-  'nodeLabelFontSize', 'nodeLabelTypefaceKey', 'nodeLabelTypefaceStyle',
-  'nodeLabelColor', 'nodeLabelSpacing',
-  // Branch Labels
-  'branchLabelFontSize', 'branchLabelTypefaceKey', 'branchLabelTypefaceStyle',
-  'branchLabelColor', 'branchLabelSpacing',
-  // Node Bars
-  'nodeBarsColor', 'nodeBarsWidth', 'nodeBarsFillOpacity', 'nodeBarsStrokeOpacity',
+  // Every setting marked `theme` in settings-table.js.
+  ...TABLE_THEME_KEYS,
+  // Theme settings that are not in the table yet (typeface selects, whose
+  // style options depend on the chosen typeface, and a few with no plain control).
+  'typeface', 'typefaceStyle',
+  'nodeLabelTypefaceKey', 'nodeLabelTypefaceStyle',
+  'branchLabelTypefaceKey', 'branchLabelTypefaceStyle',
+  'collapsedCladeTypefaceKey', 'collapsedCladeTypefaceStyle',
+  'legendTypefaceKey', 'legendTypefaceStyle',
+  'axisTypefaceKey', 'axisTypefaceStyle',
+  'rttAxisTypefaceKey', 'rttAxisTypefaceStyle',
+  'branchShape2Color', 'branchShape3Color', 'branchShape4Color',
   // Paint brush / clade-highlight colour picker
   'paintColour',
-  // Clade Highlights
-  'cladeHighlightFillOpacity', 'cladeHighlightStrokeOpacity', 'cladeHighlightStrokeWidth',
-  'cladeHighlightColour',
-  // Collapsed Clades
-  'collapsedCladeFontSize', 'collapsedCladeStrokeWidth', 'collapsedCladeStrokeOpacity',
-  'collapsedCladeTypefaceKey', 'collapsedCladeTypefaceStyle',
-  'collapsedCladeHaloSize', 'collapsedCladeBgColor',
-  // Legend
-  'legendTextColor', 'legendFontSize', 'legendTypefaceKey', 'legendTypefaceStyle',
-  // Axis
-  'axisColor', 'axisFontSize', 'axisTypefaceKey', 'axisTypefaceStyle', 'axisLineWidth',
-  // Root-to-tip: regression line
-  'rttRegressionStyle', 'rttRegressionColor', 'rttRegressionWidth',
-  // Root-to-tip: residual band (±2σ)
-  'rttResidBandColor', 'rttResidBandStyle', 'rttResidBandWidth', 'rttResidBandFillColor', 'rttResidBandFillOpacity',
-  // Root-to-tip: statistics box
-  'rttStatsBgColor', 'rttStatsTextColor', 'rttStatsFontSize',
-  // Root-to-tip: axes
-  'rttAxisColor', 'rttAxisFontSize', 'rttAxisLineWidth', 'rttAxisTypefaceKey', 'rttAxisTypefaceStyle',
-  // Theme (global typeface)
-  'typeface', 'typefaceStyle',
-  // Selection & Hover: selected tips
-  'selectedLabelStyle',
-  'selectedTipGrowthFactor', 'selectedTipGrowth', 'selectedTipFillColor', 'selectedTipMinSize',
-  'selectedTipFillOpacity', 'selectedTipStrokeColor', 'selectedTipStrokeWidth', 'selectedTipStrokeOpacity',
-  // Selection & Hover: MRCA node
-  'selectedNodeGrowthFactor', 'selectedNodeGrowth', 'selectedNodeFillColor', 'selectedNodeMinSize',
-  'selectedNodeFillOpacity', 'selectedNodeStrokeColor', 'selectedNodeStrokeWidth', 'selectedNodeStrokeOpacity',
-  // Selection & Hover: tip hover
-  'tipHoverGrowthFactor', 'tipHoverGrowth', 'tipHoverFillColor', 'tipHoverMinSize',
-  'tipHoverFillOpacity', 'tipHoverStrokeColor', 'tipHoverStrokeWidth', 'tipHoverStrokeOpacity',
-  // Selection & Hover: node hover
-  'nodeHoverGrowthFactor', 'nodeHoverGrowth', 'nodeHoverFillColor', 'nodeHoverMinSize',
-  'nodeHoverFillOpacity', 'nodeHoverStrokeColor', 'nodeHoverStrokeWidth', 'nodeHoverStrokeOpacity',
 ];
 
 export const DEFAULT_SETTINGS = {
