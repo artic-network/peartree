@@ -170,6 +170,7 @@ function _evalFilterGroup(group, annotations, node = null) {
 // ── Renderer settings table ────────────────────────────────────────────────
 // One row per plain setting applied by TreeRenderer.setSettings():
 //   [settings key, renderer property, kind, fallback]
+// Fallbacks match the defaults in config.js.
 // Settings that need more than a copy (typeface families, derived label
 // colours, the 2–N arrays, colour scales) are handled by hand in setSettings().
 const RAW      = 'raw';      // copy as supplied — the caller must provide the key
@@ -237,7 +238,7 @@ const RENDERER_SETTINGS = [
   // Layout geometry
   ['elbowRadius',           'elbowRadius',            RAW],
   ['rootStubLength',        'rootStubLength',         RAW],
-  ['rootStemPct',           'rootStemPct',            NUM, 0],      // whole-tree stem as % of tree age
+  ['rootStemPct',           'rootStemPct',            NUM, 1],      // whole-tree stem as % of tree age
   ['clampNegativeBranches', 'clampNegativeBranches',  BOOL],
   // Hover and selection markers
   ..._markerRows('tipHover'),
@@ -290,10 +291,10 @@ const RENDERER_SETTINGS = [
   ['collapsedCladeTypefaceKey',   '_collapsedCladeTypefaceKey',   DEF, null],
   ['collapsedCladeTypefaceStyle', '_collapsedCladeTypefaceStyle', DEF, null],
   // Clade highlights
-  ['cladeHighlightLeftEdge',      'cladeHighlightLeftEdge',      KEEP, 'atRoot'],
-  ['cladeHighlightRightEdge',     'cladeHighlightRightEdge',     KEEP, 'atLabels'],
+  ['cladeHighlightLeftEdge',      'cladeHighlightLeftEdge',      KEEP, 'outlineNodes'],
+  ['cladeHighlightRightEdge',     'cladeHighlightRightEdge',     KEEP, 'outlineTips'],
   ['cladeHighlightColour',        'cladeHighlightColour',        KEEP, '#ffaa00'],
-  ['cladeHighlightPadding',       'cladeHighlightPadding',       KEEP_NUM, 6],
+  ['cladeHighlightPadding',       'cladeHighlightPadding',       KEEP_NUM, 4],
   ['cladeHighlightRadius',        'cladeHighlightRadius',        KEEP_NUM, 4],
   ['cladeHighlightStrokeWidth',   'cladeHighlightStrokeWidth',   KEEP_NUM, 1],
   ['cladeHighlightFillOpacity',   'cladeHighlightFillOpacity',   KEEP_NUM, 0.15],
