@@ -1071,50 +1071,19 @@ export function buildGraphicSVG(ctx, fullTree = false, transparent = false) {
   }
 
   // ── Tip-label alignment and shape pre-computation ─────────────────────
-  const outlineR     = Math.max(tr + renderer.tipHaloSize, 5);
+  const outlineR     = renderer._tipOutlineR();
   const _align       = renderer.tipLabelAlign;
-  const alignLabelX  = (_align && _align !== 'off')
-    ? toSX(renderer.maxX) + outlineR + renderer._collapsedShapeOverhangPx(toSX(1) - toSX(0))
-    : null;
+  const alignLabelX  = renderer._alignedLabelX(toSX, toSX(1) - toSX(0));
 
-  // Shape 1 — size computed the same way as _shapeSize() in treerenderer.js.
-  // block = absolute px width; square/circle = % of scaleY.
-  const _svgShape   = renderer._tipLabelShape;
-  const _svgShSz    = _svgShape !== 'off'
-    ? (typeof renderer._shapeSize === 'function'
-        ? renderer._shapeSize(renderer._tipLabelShapeSize, _svgShape)
-        : (_svgShape === 'block'
-          ? Math.max(1, renderer._tipLabelShapeSize)
-          : Math.max(2, Math.round(sy * renderer._tipLabelShapeSize / 100))))
-    : 0;
-  const _svgShML      = _svgShape !== 'off' ? renderer._tipLabelShapeMarginLeft  : 0;
-  const _svgShSpacing = _svgShape !== 'off' ? (renderer._tipLabelShapeSpacing ?? 3) : 0;
-  // Extra shapes (2–N): each uses shape 1's size/spacing, own colour scale.
-  const _svgExtraShapes = _svgShape !== 'off' ? renderer._tipLabelShapesExtra : [];
-  // Precompute per-extra-shape pixel sizes (same formula as shape 1).
-  const _svgExtraShSzs = _svgExtraShapes.map(s => {
-    if (s === 'off') return 0;
-    return typeof renderer._shapeSize === 'function'
-      ? renderer._shapeSize(renderer._tipLabelShapeSize, s)
-      : (s === 'block'
-        ? Math.max(1, renderer._tipLabelShapeSize)
-        : Math.max(2, Math.round(sy * renderer._tipLabelShapeSize / 100)));
-  });
-  // Collect active extra shape indices (break at first 'off').
-  const _svgActiveExtras = [];
-  for (let _i = 0; _i < _svgExtraShapes.length; _i++) {
-    if (_svgExtraShapes[_i] === 'off') break;
-    _svgActiveExtras.push(_i);
-  }
+  // Tip-label shapes: same layout as the canvas (TreeRenderer._tipLabelShapeLayout).
+  const _svgShape     = renderer._tipLabelShape;
+  const _svgLsl       = renderer._tipLabelShapeLayout();
+  const _svgShSz      = _svgLsl.shapes[0]?.size ?? 0;
+  const _svgShML      = _svgLsl.marginLeft;
+  const _svgExtras    = _svgLsl.shapes.slice(1);       // active extra shapes (2–N)
   // _svgShOff: offset past shape 1; the text gap is controlled by renderer.tipLabelSpacing.
-  const _svgShOff = _svgShML + _svgShSz + (_svgActiveExtras.length > 0 ? _svgShSpacing : 0);
-  // Total width of all active extra shapes with inter-shape gaps.
-  let _svgExtraTotalOff = 0;
-  for (let _i = 0; _i < _svgActiveExtras.length; _i++) {
-    const _idx = _svgActiveExtras[_i];
-    _svgExtraTotalOff += _svgExtraShSzs[_idx]
-      + (_i < _svgActiveExtras.length - 1 ? _svgShSpacing : 0);
-  }
+  const _svgShOff         = _svgLsl.firstWidth;
+  const _svgExtraTotalOff = _svgLsl.width - _svgLsl.firstWidth;
   const _svgLblSp = renderer.tipLabelSpacing ?? 3;
   const _svgTxOff = _svgShOff + _svgExtraTotalOff + _svgLblSp;  // total x offset from baseX to text
   const _svgShowLabels = sy >= fs * 0.5 || renderer._hypFocusScreenY !== null;
@@ -1226,11 +1195,9 @@ export function buildGraphicSVG(ctx, fullTree = false, transparent = false) {
         }
         // Extra shapes 2..N — rendered independently of label text visibility.
         if (_tipPassesLabelFilter) {
-          let _xOff = _svgShOff;
-          for (let _i = 0; _i < _svgActiveExtras.length; _i++) {
-            const _idx  = _svgActiveExtras[_i];
-            const _sType = _svgExtraShapes[_idx];
-            const _sSz    = _svgExtraShSzs[_idx];
+          for (let _idx = 0; _idx < _svgExtras.length; _idx++) {
+            const _sType  = _svgExtras[_idx].type;
+            const _sSz    = _svgExtras[_idx].size;
             const _halfSz = _sSz / 2;
             const _xKey   = renderer._tipLabelShapeExtraColourBys[_idx];
             const _xScl   = renderer._tipLabelShapeExtraColourScales[_idx];
@@ -1239,7 +1206,7 @@ export function buildGraphicSVG(ctx, fullTree = false, transparent = false) {
               : ((_xKey && _xScl)
                 ? (renderer._tipLabelShapeExtraColourForValue(_idx, _svgValue(node, _xKey)) ?? renderer._tipLabelShapeColor)
                 : renderer._tipLabelShapeColor);
-            const _shapeXX = baseX + _xOff;
+            const _shapeXX = baseX + _svgExtras[_idx].x;
             if (_sType === 'circle') {
               shapeParts.push(`<circle cx="${f(_shapeXX + _halfSz)}" cy="${f(ny)}" r="${f(_halfSz)}" fill="${esc(_xFill)}"/>`);
             } else if (_sType === 'block') {
@@ -1249,7 +1216,6 @@ export function buildGraphicSVG(ctx, fullTree = false, transparent = false) {
             } else {
               shapeParts.push(`<rect x="${f(_shapeXX)}" y="${f(ny - _halfSz)}" width="${f(_sSz)}" height="${f(_sSz)}" fill="${esc(_xFill)}"/>`);
             }
-            _xOff += _sSz + (_i < _svgActiveExtras.length - 1 ? _svgShSpacing : 0);
           }
         }
         // Label text.

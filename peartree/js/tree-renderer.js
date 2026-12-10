@@ -2500,14 +2500,12 @@ export class TreeRenderer {
       this._tipLabelSegmentMax = segMax;
       this._labelCacheKey = cacheKey;
     }
-    const r = this.tipRadius;
-    const tipOuterR = r > 0 ? r + this.tipHaloSize : 0;
     // _labelOverhead: the fixed non-text portion added to every tip's label clearance.
     // treePaddingRight is set dynamically in _updateScaleX (= tipOuterR) and is
     // NOT included here — it is only used for the no-labels plotWNoLabels path.
     // Keep overhead in sync with _drawNodesAndLabels() label anchor:
     // baseX = tipX + outlineR, then text starts at baseX + shape offsets + tipLabelSpacing.
-    this._labelOverhead = Math.max(tipOuterR, 5) + this.tipLabelSpacing + this._tipLabelShapesWidth();
+    this._labelOverhead = this._tipOutlineR() + this.tipLabelSpacing + this._tipLabelShapesWidth();
     this.labelRightPad  = this._maxLabelWidth + this._labelOverhead;
   }
 
@@ -2627,7 +2625,7 @@ export class TreeRenderer {
     const nodeOuterR = this.nodeRadius > 0 ? this.nodeRadius + (this.nodeHaloSize ?? 0) : 0;
     const barsHalfH = this.nodeBarsEnabled ? (this.nodeBarsWidth ?? 0) / 2 : 0;
     const branchStrokeHalf = Math.max(0, (this.branchWidth ?? 1) / 2);
-    const outlineR = Math.max(tipOuterR, 5);
+    const outlineR = this._tipOutlineR();
     const tipLabelSpacing = this.tipLabelSpacing ?? 3;
     const tipMaxSX = view.targetOffsetX + this.maxX * view.targetScaleX;
     const treeRightSX = tipMaxSX;
@@ -2645,7 +2643,7 @@ export class TreeRenderer {
     out.top = Math.max(out.top, Math.ceil(branchStrokeHalf));
     out.bottom = Math.max(out.bottom, Math.ceil(branchStrokeHalf));
 
-    const labelsVisible = yScale >= this.fontSize * 0.5 || this._hypFocusScreenY !== null;
+    const labelsVisible = this._labelsVisibleAt(yScale);
     const tipLabelsShown = labelsVisible && !this._tipLabelsOff;
     if (tipLabelsShown) {
       // textBaseline='middle': reserve half text box above/below the tip row.
@@ -3705,8 +3703,7 @@ export class TreeRenderer {
     // scaleY) means the layout is correct from the very first frame rather than
     // correcting mid-animation when scaleY happens to cross fontSize*0.5.
     if (this.nodes) {
-      const _labelsNowVisible = (this._targetScaleY ?? this.scaleY) >= this.fontSize * 0.5
-                             || this._hypFocusScreenY !== null;
+      const _labelsNowVisible = this._labelsVisibleAt(this._targetScaleY ?? this.scaleY);
       if (_labelsNowVisible !== this._labelsWereVisible) {
         this._labelsWereVisible = _labelsNowVisible;
         this._updateScaleX(false);
@@ -4357,8 +4354,7 @@ export class TreeRenderer {
    * @param {(x:number)=>number} toX
    */
   _cladeLabelEdges(tipNodes, toX) {
-    const tipOuterR = this.tipRadius > 0 ? this.tipRadius + (this.tipHaloSize ?? 0) : 0;
-    const outlineR  = Math.max(tipOuterR, 5);
+    const outlineR  = this._tipOutlineR();
     const overhead  = this._labelOverhead ?? (outlineR + (this.tipLabelSpacing ?? 0));
     const aligned   = this.tipLabelAlign && this.tipLabelAlign !== 'off';
     const alignX    = aligned ? toX(this.maxX) + this._collapsedShapeOverhangPx(toX(1) - toX(0)) : null;
@@ -4821,22 +4817,90 @@ export class TreeRenderer {
     };
   }
 
+  // ── Shared label/shape geometry ──────────────────────────────────────────
+  // One definition each for values that drawing, hit-testing, padding and SVG
+  // export must agree on.
+
+  /** Distance (px) from a tip to where its label column starts: the tip shape
+   *  plus halo, but never less than 5 px so labels clear hidden tip shapes. */
+  _tipOutlineR() {
+    return Math.max(this.tipRadius + this.tipHaloSize, 5);
+  }
+
+  /** True when tip labels are drawn at vertical scale `scaleY` (rows at least
+   *  half a label-height apart), or always in hyperbolic-stretch mode. */
+  _labelsVisibleAt(scaleY = this.scaleY) {
+    return scaleY >= this.fontSize * 0.5 || this._hypFocusScreenY !== null;
+  }
+
   /**
-   * Total width (px) of the tip-label shapes drawn between a tip and its label
-   * text (margin, shape 1, extra shapes and their gaps); 0 when none are shown.
-   * Computed live because shape sizes scale with the current row height.
+   * Screen x of the aligned tip-label column (where label shapes start), or
+   * null when labels are not aligned.  `toX` maps world x to screen x and
+   * `pxPerX` is its scale; both default to the live view.
    */
-  _tipLabelShapesWidth() {
-    if (this._tipLabelShape === 'off') return 0;
+  _alignedLabelX(toX = null, pxPerX = this.scaleX) {
+    if (!this.tipLabelAlign || this.tipLabelAlign === 'off') return null;
+    return (toX ? toX(this.maxX) : this._wx(this.maxX)) + this._tipOutlineR() + this._collapsedShapeOverhangPx(pxPerX);
+  }
+
+  /**
+   * Layout of the tip-label shapes drawn between a tip and its label text.
+   * Offsets are measured from the label column (tip x + _tipOutlineR(), or the
+   * aligned column).  Computed live: shape sizes scale with the row height.
+   * @returns {{shapes: {type:string, x:number, size:number}[], marginLeft:number,
+   *            spacing:number, firstWidth:number, width:number}}
+   *   shapes[0] is shape 1, the rest the active extra shapes; firstWidth is the
+   *   offset past shape 1 (to the first extra shape); width the offset past all
+   *   shapes, i.e. where the text gap (tipLabelSpacing) begins.
+   */
+  _tipLabelShapeLayout() {
+    const type = this._tipLabelShape;
+    if (type === 'off') return { shapes: [], marginLeft: 0, spacing: 0, firstWidth: 0, width: 0 };
+    const marginLeft = this._tipLabelShapeMarginLeft;
+    const spacing    = this._tipLabelShapeSpacing;
     const extras = [];
-    for (const s of this._tipLabelShapesExtra) { if (s === 'off') break; extras.push(s); }
-    let w = this._tipLabelShapeMarginLeft + this._shapeSize(this._tipLabelShapeSize, this._tipLabelShape)
-          + (extras.length > 0 ? this._tipLabelShapeSpacing : 0);
+    for (const t of this._tipLabelShapesExtra) { if (t === 'off') break; extras.push(t); }
+    const shapes = [{ type, x: marginLeft, size: this._shapeSize(this._tipLabelShapeSize, type) }];
+    const firstWidth = marginLeft + shapes[0].size + (extras.length > 0 ? spacing : 0);
+    let x = firstWidth;
     for (let i = 0; i < extras.length; i++) {
-      w += this._shapeSize(this._tipLabelShapeSize, extras[i])
-         + (i < extras.length - 1 ? this._tipLabelShapeSpacing : 0);
+      const size = this._shapeSize(this._tipLabelShapeSize, extras[i]);
+      shapes.push({ type: extras[i], x, size });
+      x += size + (i < extras.length - 1 ? spacing : 0);
     }
-    return w;
+    return { shapes, marginLeft, spacing, firstWidth, width: x };
+  }
+
+  /** Total width (px) of the tip-label shapes (0 when none are shown). */
+  _tipLabelShapesWidth() {
+    return this._tipLabelShapeLayout().width;
+  }
+
+  /** Add the outline of a circle / square / equilateral collapsed-clade shape,
+   *  centred at (cx, cy) with half-width `half`, to the current path. */
+  _traceCollapsedShape(ctx, shape, cx, cy, half) {
+    if (shape === 'circle') {
+      ctx.moveTo(cx + half, cy);
+      ctx.arc(cx, cy, half, 0, Math.PI * 2);
+    } else if (shape === 'equilateral') {
+      const halfH = this._collapsedShapeHalfHeight(half);
+      ctx.moveTo(cx - half, cy);            // apex to the left
+      ctx.lineTo(cx + half, cy - halfH);
+      ctx.lineTo(cx + half, cy + halfH);
+    } else {
+      ctx.rect(cx - half, cy - half, half * 2, half * 2);
+    }
+    ctx.closePath();
+  }
+
+  /** True when the offset (dx, dy) from a collapsed shape's centre is inside it. */
+  _hitCollapsedShape(shape, dx, dy, half) {
+    if (shape === 'circle') return dx * dx + dy * dy <= half * half;
+    if (shape === 'equilateral') {
+      // apex at dx = -half, vertical side at dx = +half
+      return Math.abs(dx) <= half && Math.abs(dy) <= this._collapsedShapeHalfHeight(half) * (dx + half) / (2 * half);
+    }
+    return Math.abs(dx) <= half && Math.abs(dy) <= half;
   }
 
   /** The collapsed-clade nodes of the current layout (cached per layout). */
@@ -4924,18 +4988,8 @@ export class TreeRenderer {
     const cx    = this._wx(this._collapsedShapeWX(node));
     const cy    = this._wy(node.y);
     const half  = half0 + (this._collapsedCladeStrokeWidth ?? 1) / 2 + ringWidth / 2 + 1;
-    const halfH = this._collapsedShapeHalfHeight(half);
     ctx.beginPath();
-    if (shape === 'circle') {
-      ctx.arc(cx, cy, half, 0, Math.PI * 2);
-    } else if (shape === 'equilateral') {
-      ctx.moveTo(cx - half, cy);
-      ctx.lineTo(cx + half, cy - halfH);
-      ctx.lineTo(cx + half, cy + halfH);
-      ctx.closePath();
-    } else {
-      ctx.rect(cx - half, cy - half, half * 2, half * 2);
-    }
+    this._traceCollapsedShape(ctx, shape, cx, cy, half);
     ctx.save();
     ctx.lineJoin    = 'round';
     ctx.globalAlpha = ringOpacity;
@@ -4984,20 +5038,10 @@ export class TreeRenderer {
       // Adds the shape outline to the current path (no beginPath) so it can be
       // reused for the halo clip, halo stroke, fill and outline.
       const tracePath = () => {
-        if (shape === 'circle') {
-          ctx.moveTo(baseSX + half, apexSY);
-          ctx.arc(baseSX, apexSY, half, 0, Math.PI * 2);
-        } else if (shape === 'square') {
-          ctx.rect(baseSX - half, apexSY - half, half * 2, half * 2);
-        } else if (shape === 'equilateral') {
-          ctx.moveTo(baseSX - half, apexSY);
-          ctx.lineTo(baseSX + half, apexSY - halfH);
-          ctx.lineTo(baseSX + half, apexSY + halfH);
-        } else {
-          ctx.moveTo(apexSX, apexSY);
-          ctx.lineTo(baseSX, topSY);
-          ctx.lineTo(baseSX, botSY);
-        }
+        if (shape !== 'triangle') { this._traceCollapsedShape(ctx, shape, baseSX, apexSY, half); return; }
+        ctx.moveTo(apexSX, apexSY);
+        ctx.lineTo(baseSX, topSY);
+        ctx.lineTo(baseSX, botSY);
         ctx.closePath();
       };
 
@@ -5072,14 +5116,14 @@ export class TreeRenderer {
     const tipHalo  = this.tipHaloSize;
 
     // Label x-offset: leave at least 5 px even when tip shapes are hidden.
-    const outlineR = Math.max(r + tipHalo, 5);
+    const outlineR = this._tipOutlineR();
     const tipLabelSpacing = this.tipLabelSpacing;
 
     ctx.font         = this._tipFont(this.fontSize);
     ctx.textBaseline = 'middle';
     // Show labels only when tips are spaced at least half a label-height apart.
     // In hyperbolic-stretch mode labels are assessed per-node (see _showLabelAt).
-    const showLabels = this.scaleY >= this.fontSize * 0.5 || this._hypFocusScreenY !== null;
+    const showLabels = this._labelsVisibleAt();
 
     // ── Node and tip circle shapes ────────────────────────────────────────────
     // Halos are drawn before fills so halo rings sit visually behind all fills.
@@ -5102,29 +5146,20 @@ export class TreeRenderer {
     const _align     = this.tipLabelAlign; // 'off'|'aligned'|'dashed'|'dots'|'solid'
     // Always use the aligned column when the layout option is set, even when
     // tip labels are hidden due to density, so shapes stay in the same column.
-    const alignLabelX = (_align && _align !== 'off')
-      ? this._wx(this.maxX) + outlineR + this._collapsedShapeOverhangPx()
-      : null;
+    const alignLabelX = this._alignedLabelX();
 
     // Tip-label shapes: thin coloured swatches drawn to the left of label text.
-    const _shape    = this._tipLabelShape;
-    const _shSz     = _shape !== 'off' ? this._shapeSize(this._tipLabelShapeSize, _shape) : 0;
-    const _shML      = _shape !== 'off' ? this._tipLabelShapeMarginLeft  : 0;
-    const _shSpacing = _shape !== 'off' ? this._tipLabelShapeSpacing     : 0;
-    // Extra shapes (2..N): each uses shape 1's size/spacing; drawn sequentially after shape 1.
-    const _extraShapes = _shape !== 'off' ? this._tipLabelShapesExtra : [];
-    // Collect active extra shapes (terminate at first 'off').
-    const _activeXShapes = [];
-    for (const s of _extraShapes) { if (s === 'off') break; _activeXShapes.push(s); }
-    // Offset from baseX past shape 1: extra shapes sit immediately after shape 1,
-    // and tipLabelSpacing controls the final gap between the rightmost shape and text.
-    const _shOffset = _shML + _shSz + (_activeXShapes.length > 0 ? _shSpacing : 0);
-    // Total width of all active extra shapes with appropriate inter-shape gaps.
-    let _extraTotalOff = 0;
-    for (let i = 0; i < _activeXShapes.length; i++) {
-      _extraTotalOff += this._shapeSize(this._tipLabelShapeSize, _activeXShapes[i])
-        + (i < _activeXShapes.length - 1 ? _shSpacing : 0);
-    }
+    const _shape     = this._tipLabelShape;
+    const _lsl       = this._tipLabelShapeLayout();
+    const _shSz      = _lsl.shapes[0]?.size ?? 0;
+    const _shML      = _lsl.marginLeft;
+    const _shSpacing = _lsl.spacing;
+    // Extra shapes (2..N): drawn sequentially after shape 1.
+    const _activeXShapes = _lsl.shapes.slice(1).map(sh => sh.type);
+    // Offset from baseX past shape 1, and the further width of the extra shapes;
+    // tipLabelSpacing controls the final gap between the rightmost shape and text.
+    const _shOffset      = _lsl.firstWidth;
+    const _extraTotalOff = _lsl.width - _lsl.firstWidth;
     // Helper: text x position for a given base x (all shapes accounted for).
     const _tx = (baseX) => baseX + _shOffset + _extraTotalOff + tipLabelSpacing;
     const _pdFor = (node) => this._tipLabelPartData?.get(node.id) ?? this._tipLabelParts(node);
@@ -5959,13 +5994,7 @@ export class TreeRenderer {
       const half = this._collapsedShapeHalf(node);
       if (half > 0) {
         const dx = mx - baseSX, dy = my - apexSY;
-        const shape = this._collapsedCladeShape;
-        const inShape = shape === 'circle'
-          ? dx * dx + dy * dy <= half * half
-          : shape === 'equilateral'
-            // apex at dx = -half, vertical side at dx = +half
-            ? Math.abs(dx) <= half && Math.abs(dy) <= this._collapsedShapeHalfHeight(half) * (dx + half) / (2 * half)
-            : Math.abs(dx) <= half && Math.abs(dy) <= half;
+        const inShape = this._hitCollapsedShape(this._collapsedCladeShape, dx, dy, half);
         if (inShape || (mx >= apexSX && mx <= baseSX && Math.abs(dy) <= 4)) return node;
         continue;
       }
@@ -5992,20 +6021,19 @@ export class TreeRenderer {
     if (this.scaleY > 1) {
       const r        = this.tipRadius;
       // Match the outlineR formula used in _drawNodesAndLabels
-      const outlineR = Math.max(r + this.tipHaloSize, 5);
       const halfH    = this.fontSize / 2 + 2;
       this.ctx.font  = this._tipFont(this.fontSize);
-      // When labels are right-aligned they are drawn at the rightmost-tip column,
-      // not at each node's own x — mirror that here.
-      const _align      = this.tipLabelAlign;
-      const isAligned   = _align && _align !== 'off';
-      const alignLabelX = isAligned ? this._wx(this.maxX) + outlineR + this._collapsedShapeOverhangPx() + this._tipLabelShapesWidth() + this.tipLabelSpacing : null;
+      // Text starts past the label column (per tip, or the aligned column),
+      // any label shapes and the label spacing — as drawn.
+      const textOff     = this._tipLabelShapesWidth() + this.tipLabelSpacing;
+      const alignedX    = this._alignedLabelX();
+      const outlineR    = this._tipOutlineR();
       for (const node of this.nodes) {
         if (!node.isTip || !node.name) continue;
         if (node.y < yWorldMin || node.y > yWorldMax) continue;
         const sy = this._wy(node.y);
         if (my < sy - halfH || my > sy + halfH) continue;
-        const lx0 = alignLabelX ?? (this._wx(node.x) + outlineR + this._tipLabelShapesWidth() + this.tipLabelSpacing);
+        const lx0 = (alignedX ?? (this._wx(node.x) + outlineR)) + textOff;
         if (mx < lx0) continue;
         const labelText = this._tipLabelText(node);
         if (!labelText) continue;
@@ -6025,33 +6053,12 @@ export class TreeRenderer {
     const _shape = this._tipLabelShape;
     if (_shape === 'off') return null;
 
-    // Build list of active extra shapes (terminate at first 'off').
-    const _activeXShapes = [];
-    for (const s of this._tipLabelShapesExtra) { if (s === 'off') break; _activeXShapes.push(s); }
-
-    if (_shape === 'off' && _activeXShapes.length === 0) return null;
-
-    const r          = this.tipRadius;
-    const outlineR   = Math.max(r + this.tipHaloSize, 5);
-    const _align     = this.tipLabelAlign;
-    const isAligned  = _align && _align !== 'off';
-    const alignLabelX = isAligned ? this._wx(this.maxX) + outlineR + this._collapsedShapeOverhangPx() : null;
-
-    const _shSz      = _shape !== 'off' ? this._shapeSize(this._tipLabelShapeSize, _shape) : 0;
-    const _shML      = _shape !== 'off' ? this._tipLabelShapeMarginLeft  : 0;
-    const _shSpacing = _shape !== 'off' ? this._tipLabelShapeSpacing     : 0;
-    const _shOffset  = _shML + _shSz + (_activeXShapes.length > 0 ? _shSpacing : 0);
-
-    // Pre-compute x-offsets and widths for all shapes (0 = main, 1-N = extras).
-    const shapeOffsets = [_shML];
-    const shapeWidths  = [_shSz];
-    let extraOff = _shOffset;
-    for (let i = 0; i < _activeXShapes.length; i++) {
-      const sz = this._shapeSize(this._tipLabelShapeSize, _activeXShapes[i]);
-      shapeOffsets.push(extraOff);
-      shapeWidths.push(sz);
-      extraOff += sz + (i < _activeXShapes.length - 1 ? _shSpacing : 0);
-    }
+    const outlineR     = this._tipOutlineR();
+    const alignLabelX  = this._alignedLabelX();
+    // x-offsets and widths for all shapes (0 = main, 1-N = extras).
+    const { shapes }   = this._tipLabelShapeLayout();
+    const shapeOffsets = shapes.map(sh => sh.x);
+    const shapeWidths  = shapes.map(sh => sh.size);
 
     const H         = this.canvas.clientHeight;
     const yWorldMin = this._worldYfromScreen(-this.tipRadius * 4);
@@ -6494,14 +6501,13 @@ export class TreeRenderer {
         if (this.nodes) {
           // Pre-compute label geometry (same as _findNodeAtScreen / _draw).
           const r        = this.tipRadius;
-          const outlineR = Math.max(r + this.tipHaloSize, 5);
+          const outlineR = this._tipOutlineR();
           const halfH    = this.fontSize / 2 + 2;  // half-height of a label row
-          const showLbls = this.scaleY >= this.fontSize * 0.5;
+          const showLbls = this._labelsVisibleAt();
           this.ctx.font  = this._tipFont(this.fontSize);
           // Respect right-aligned label column (same logic as _findNodeAtScreen and _draw)
-          const _align      = this.tipLabelAlign;
-          const isAligned   = _align && _align !== 'off';
-          const alignLabelX = isAligned ? this._wx(this.maxX) + outlineR + this._collapsedShapeOverhangPx() + this._tipLabelShapesWidth() + this.tipLabelSpacing : null;
+          const textOff     = this._tipLabelShapesWidth() + this.tipLabelSpacing;
+          const alignedX    = this._alignedLabelX();
           for (const node of this.nodes) {
             if (!node.isTip) continue;
             const sx = this._wx(node.x);
@@ -6514,7 +6520,7 @@ export class TreeRenderer {
             // Label bounding box: aligned column or per-node x
             let labelHit = false;
             if (showLbls && node.name) {
-              const lx0 = alignLabelX ?? (sx + outlineR + this._tipLabelShapesWidth() + this.tipLabelSpacing);
+              const lx0 = (alignedX ?? (sx + outlineR)) + textOff;
               const labelText = this._tipLabelText(node) ?? node.name;
               const lx1 = lx0 + this.ctx.measureText(labelText).width;
               labelHit   = rxMax >= lx0 && rxMin <= lx1;
