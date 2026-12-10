@@ -29,7 +29,7 @@ import { COMMAND_DEFS } from './peartree-commands.js';
 import { createExportController } from './export-controller.js';
 import { EXAMPLE_TREE_PATH, EXAMPLE_DATASETS, PEARTREE_BASE_URL, DEFAULT_SETTINGS, REQUIRED_THEME_KEYS, NON_PERSISTENT_SETTINGS, NODE_TOOLTIP_FIELDS, APP_SETTINGS_KEY, HELP_MANUAL_URL, HELP_MANUAL_ANCHORS } from './config.js';
 import { DEFAULT_UI_APP, DEFAULT_UI_EMBED, DEFAULT_UI_EMBEDFRAME } from './config-ui.js';
-import { createSettings } from './settings-table.js';
+import { createSettings, EXTRA_TIP_LABEL_SHAPES } from './settings-table.js';
 import { createPeartreeOptionsPanelProfile } from './options-panel-profile.js';
 import { createToolbarColourPicker, upgradeAllPaletteColourPickers } from '@artic-network/pearcore/colorpicker.js';
 import { createThemeManager, resolveEmbedConfig, initSectionAccordion,
@@ -428,17 +428,14 @@ async function _initCore(root = document) {
     $,
     populateStyles: (typefaceKey, styleEl, current, withFollow) => _populateStyleSelect(typefaceKey, styleEl, current, withFollow),
     defaultStyle:   (typefaceKey) => TYPEFACES[typefaceKey]?.defaultStyle,
+    writers:        { branchShape: (el, v) => _setBranchShapeValue(el, v) },
   });
   const selectedTipStrokeEl   = $('selected-tip-stroke');
   const selectedTipFillEl                = $('selected-tip-fill');
   const nodeBarsShowEl      = $('node-bars-show');
-  const nodeBarsExtraShowEls = [2, 3, 4].map(n => $(`node-bars-show-${n}`));
+  const nodeBarsExtraShowEls = settings.controls('nodeBarsExtraEnabled');
   const nodeBarsClipToEl = $('node-bars-clip-to');
-  const nodeBarsExtraClipToEls = [2, 3, 4].map(n => $(`node-bars-${n}-clip-to`));
-  const nodeBarsExtraWidthSliders = [2, 3, 4].map(n => $(`node-bars-${n}-width-slider`));
-  const nodeBarsExtraColorEls = [2, 3, 4].map(n => $(`node-bars-${n}-color`));
-  const nodeBarsExtraFillOpacitySliders = [2, 3, 4].map(n => $(`node-bars-${n}-fill-opacity`));
-  const nodeBarsExtraStrokeOpacitySliders = [2, 3, 4].map(n => $(`node-bars-${n}-stroke-opacity`));
+  const nodeBarsExtraClipToEls = settings.controls('nodeBarsExtraClipTo');
   const nodeBarsRangeEl     = $('node-bars-range');
   const nodeBarsControlsEl  = $('node-bars-controls');
   const nodeBarsUnavailEl   = $('node-bars-unavail');
@@ -565,19 +562,19 @@ async function _initCore(root = document) {
   const branchShapeCountByEl          = $('branch-shape-count-by');
   const branchShapeHaloSlider         = $('branch-shape-halo-slider');
   const branchShapeConfigureRow       = $('branch-shape-configure-row');
-  const branchShapeExtraEls           = [2, 3, 4].map(n => $(`branch-shape-${n}`));
-  const branchShapeExtraColors        = [2, 3, 4].map(n => $(`branch-shape-${n}-color`));
-  const branchShapeExtraColourBys     = [2, 3, 4].map(n => $(`branch-shape-${n}-colour-by`));
-  const branchShapeExtraCountBys      = [2, 3, 4].map(n => $(`branch-shape-${n}-count-by`));
+  const branchShapeExtraEls           = settings.controls('branchShapesExtra');
+  const branchShapeExtraColors        = settings.controls('branchShapesExtraColors');
+  const branchShapeExtraColourBys     = settings.controls('branchShapesExtraColourBys');
+  const branchShapeExtraCountBys      = settings.controls('branchShapesExtraCountBys');
   const branchShapeExtraConfigureRows = [2, 3, 4].map(n => $(`branch-shape-${n}-configure-row`));
   const branchShapeExtraSectionEls    = [2, 3, 4].map(n => $(`branch-shape-${n}-section`));
   const branchShapeExtraDetailEls     = [2, 3, 4].map(n => $(`branch-shape-${n}-detail`));
   const optionsVisibility = createDeclarativeOptionsController({ root, scopeSelector: '#palette-panel' });
   const optionsController = optionsVisibility.options;
   // Extra label shapes 2–10 (indices 0–8 correspond to shape numbers 2–10)
-  const EXTRA_SHAPE_COUNT = 9;
-  const tipLabelShapeExtraEls           = Array.from({length: EXTRA_SHAPE_COUNT}, (_, i) => $(`tip-label-shape-${i + 2}`));
-  const tipLabelShapeExtraColourBys     = Array.from({length: EXTRA_SHAPE_COUNT}, (_, i) => $(`tip-label-shape-${i + 2}-colour-by`));
+  const EXTRA_SHAPE_COUNT = EXTRA_TIP_LABEL_SHAPES;
+  const tipLabelShapeExtraEls           = settings.controls('tipLabelShapesExtra');
+  const tipLabelShapeExtraColourBys     = settings.controls('tipLabelShapeExtraColourBys');
   const tipLabelShapeExtraConfigureRows  = Array.from({length: EXTRA_SHAPE_COUNT}, (_, i) => $(`tip-label-shape-${i + 2}-configure-row`));
   // Annotation colour config modal
   const annotConfigOverlay       = $('annot-config-overlay');
@@ -1204,10 +1201,6 @@ async function _initCore(root = document) {
       // Core appearance
       // Tip shape/size
       // Node shape/size
-      // Branch shapes colours
-      branchShape2Color: branchShapeExtraColors[0]?.value || '#aaaaaa',
-      branchShape3Color: branchShapeExtraColors[1]?.value || '#aaaaaa',
-      branchShape4Color: branchShapeExtraColors[2]?.value || '#aaaaaa',
       // Node bars (colour only — width/opacity are in full settings only)
       // Hover colours
       // Selected colours
@@ -1244,29 +1237,15 @@ async function _initCore(root = document) {
       axisMinorLabelFormat: axisMinorLabelEl.value,
       rttMajorInterval:     rttMajorIntervalEl.value,
       rttMinorInterval:     rttMinorIntervalEl.value,
-      nodeBarsExtraEnabled:    nodeBarsExtraShowEls.map(el => el?.value || 'off'),
-      nodeBarsExtraClipTo:     nodeBarsExtraClipToEls.map(el => el?.value || 'off'),
-      nodeBarsExtraWidths:     nodeBarsExtraWidthSliders.map(el => el?.value || '6'),
-      nodeBarsExtraFillOpacities: nodeBarsExtraFillOpacitySliders.map(el => el?.value || '0.22'),
-      nodeBarsExtraStrokeOpacities: nodeBarsExtraStrokeOpacitySliders.map(el => el?.value || '0.55'),
-      nodeBarsExtraColors:     nodeBarsExtraColorEls.map(el => el?.value || '#2aa198'),
       introAnimation:     introAnimationSetting,
       disableAnimations:  disableAnimationsSetting,
       animationTipThreshold: animationTipThresholdSetting,
       tipLabelShow:       tipLabelShow.value,
-      tipLabelsExtra:     [tipLabel2ShowEl.value, tipLabel3ShowEl.value, tipLabel4ShowEl.value],
-      tipLabelsExtraLayouts: [tipLabel2LayoutEl.value, tipLabel3LayoutEl.value, tipLabel4LayoutEl.value],
       tipLabelShapeColourBy: tipLabelShapeColourBy.value,
-      tipLabelShapesExtra:        tipLabelShapeExtraEls.map(e => e.value),
-      tipLabelShapeExtraColourBys: tipLabelShapeExtraColourBys.map(e => e.value),
       branchShape:                 branchShapeEl?.value || 'off',
       branchShapeWidth:            branchShapeWidthSlider?.value ?? DEFAULT_SETTINGS.branchShapeWidth,
       branchShapeColourBy:         branchShapeColourByEl?.value ?? '',
       branchShapeCountBy:          branchShapeCountByEl?.value || '',
-      branchShapesExtra:           branchShapeExtraEls.map(e => e?.value || 'off'),
-      branchShapesExtraColors:     branchShapeExtraColors.map(e => e?.value || '#aaaaaa'),
-      branchShapesExtraColourBys:  branchShapeExtraColourBys.map(e => e?.value ?? ''),
-      branchShapesExtraCountBys:   branchShapeExtraCountBys.map(e => e?.value || ''),
       nodeLabelAnnotation: nodeLabelShowEl.value,
       nodeLabelColourBy:   nodeLabelColourBy.value,
       branchLabelAnnotation: branchLabelShowEl.value,
@@ -1406,16 +1385,8 @@ async function _initCore(root = document) {
       }
     }
     if (s.canvasBgColor) _syncCanvasWrapperBg(s.canvasBgColor);
-    // Extra shapes 2–10 (new array format + backward compat for old tipLabelShape2 key)
-    if (Array.isArray(s.tipLabelShapesExtra)) {
-      s.tipLabelShapesExtra.forEach((v, i) => { if (tipLabelShapeExtraEls[i]) tipLabelShapeExtraEls[i].value = v; });
-    } else if (s.tipLabelShape2) {
-      // Backward compat: old single-shape-2 setting
-      tipLabelShapeExtraEls[0].value = s.tipLabelShape2;
-    }
-    if (Array.isArray(s.tipLabelShapeExtraColourBys)) {
-      s.tipLabelShapeExtraColourBys.forEach((v, i) => { if (tipLabelShapeExtraColourBys[i]) tipLabelShapeExtraColourBys[i].value = v; });
-    }
+    // Older files stored a single second tip-label shape.
+    if (!Array.isArray(s.tipLabelShapesExtra) && s.tipLabelShape2) tipLabelShapeExtraEls[0].value = s.tipLabelShape2;
     if (branchShapeEl && s.branchShape) _setBranchShapeValue(branchShapeEl, s.branchShape);
     if (branchShapeWidthSlider && s.branchShapeWidth != null) {
       branchShapeWidthSlider.value = _branchShapeWidthToSlider(s.branchShapeWidth);
@@ -1423,18 +1394,6 @@ async function _initCore(root = document) {
     }
     if (branchShapeColourByEl && s.branchShapeColourBy != null) branchShapeColourByEl.value = s.branchShapeColourBy;
     if (branchShapeCountByEl && s.branchShapeCountBy != null) branchShapeCountByEl.value = s.branchShapeCountBy;
-    if (Array.isArray(s.branchShapesExtra)) {
-      s.branchShapesExtra.forEach((v, i) => { if (branchShapeExtraEls[i]) _setBranchShapeValue(branchShapeExtraEls[i], v); });
-    }
-    if (Array.isArray(s.branchShapesExtraColors)) {
-      s.branchShapesExtraColors.forEach((v, i) => { if (branchShapeExtraColors[i] && v) branchShapeExtraColors[i].value = v; });
-    }
-    if (Array.isArray(s.branchShapesExtraColourBys)) {
-      s.branchShapesExtraColourBys.forEach((v, i) => { if (branchShapeExtraColourBys[i]) branchShapeExtraColourBys[i].value = v; });
-    }
-    if (Array.isArray(s.branchShapesExtraCountBys)) {
-      s.branchShapesExtraCountBys.forEach((v, i) => { if (branchShapeExtraCountBys[i]) branchShapeExtraCountBys[i].value = v; });
-    }
     // Axis non-annotation settings
     if (s.axisShow) axisShowEl.value = (s.axisShow === 'on') ? 'forward' : s.axisShow;
     if (s.axisDateFormat)        axisDateFmtEl.value       = s.axisDateFormat;
@@ -1445,52 +1404,6 @@ async function _initCore(root = document) {
     // RTT chart appearance — these are theme keys set by applyTheme(); must be
     // re-applied here so that saved/init values win over the theme defaults.
     // Note: legendAnnotation2/3/4 are annotation-dependent and restored later in loadTree.
-    // Node bars settings
-    if (Array.isArray(s.nodeBarsExtraEnabled)) {
-      nodeBarsExtraShowEls.forEach((el, i) => {
-        if (el && s.nodeBarsExtraEnabled[i]) el.value = s.nodeBarsExtraEnabled[i];
-      });
-    }
-    if (Array.isArray(s.nodeBarsExtraClipTo)) {
-      nodeBarsExtraClipToEls.forEach((el, i) => {
-        if (el && s.nodeBarsExtraClipTo[i]) el.value = s.nodeBarsExtraClipTo[i];
-      });
-    }
-    if (Array.isArray(s.nodeBarsExtraColors)) {
-      nodeBarsExtraColorEls.forEach((el, i) => {
-        if (el && s.nodeBarsExtraColors[i]) el.value = s.nodeBarsExtraColors[i];
-      });
-    }
-    if (Array.isArray(s.nodeBarsExtraWidths)) {
-      nodeBarsExtraWidthSliders.forEach((el, i) => {
-        const v = s.nodeBarsExtraWidths[i];
-        if (el && v != null) {
-          el.value = v;
-          const out = $(`node-bars-${i + 2}-width-value`);
-          if (out) out.textContent = String(v);
-        }
-      });
-    }
-    if (Array.isArray(s.nodeBarsExtraFillOpacities)) {
-      nodeBarsExtraFillOpacitySliders.forEach((el, i) => {
-        const v = s.nodeBarsExtraFillOpacities[i];
-        if (el && v != null) {
-          el.value = v;
-          const out = $(`node-bars-${i + 2}-fill-opacity-value`);
-          if (out) out.textContent = String(v);
-        }
-      });
-    }
-    if (Array.isArray(s.nodeBarsExtraStrokeOpacities)) {
-      nodeBarsExtraStrokeOpacitySliders.forEach((el, i) => {
-        const v = s.nodeBarsExtraStrokeOpacities[i];
-        if (el && v != null) {
-          el.value = v;
-          const out = $(`node-bars-${i + 2}-stroke-opacity-value`);
-          if (out) out.textContent = String(v);
-        }
-      });
-    }
     _syncCollapsedShapeRows();
     if (s.introAnimation != null) {
       introAnimationSetting = s.introAnimation;
@@ -1507,16 +1420,6 @@ async function _initCore(root = document) {
       animationTipThresholdSetting = Number.isFinite(n) && n >= 0 ? n : 0;
     }
     // Node label settings (annotation-dependent: nodeLabelAnnotation is applied later in loadTree)
-    if (Array.isArray(s.tipLabelsExtra)) {
-      [tipLabel2ShowEl, tipLabel3ShowEl, tipLabel4ShowEl].forEach((el, i) => {
-        if (el && s.tipLabelsExtra[i]) el.value = s.tipLabelsExtra[i];
-      });
-    }
-    if (Array.isArray(s.tipLabelsExtraLayouts)) {
-      [tipLabel2LayoutEl, tipLabel3LayoutEl, tipLabel4LayoutEl].forEach((el, i) => {
-        if (el && s.tipLabelsExtraLayouts[i]) el.value = s.tipLabelsExtraLayouts[i];
-      });
-    }
     if (s.paintColour) paintColourPickerEl.value = s.paintColour;
     // Set themeSelect to the stored theme name (or 'custom' if not known).
     const themeName = s.theme && themeManager.registry.has(s.theme) ? s.theme : ('custom');
@@ -1589,33 +1492,6 @@ async function _initCore(root = document) {
     // RTT date/interval controls — visual RTT appearance is set by applyTheme(defaultTheme) above.
     rttMajorIntervalEl.value = DEFAULT_SETTINGS.rttMajorInterval;
     _updateRttMinorOptions(DEFAULT_SETTINGS.rttMajorInterval, DEFAULT_SETTINGS.rttMinorInterval);
-    nodeBarsExtraShowEls.forEach((el, i) => {
-      if (el) el.value = DEFAULT_SETTINGS.nodeBarsExtraEnabled?.[i] ?? 'off';
-    });
-    nodeBarsExtraClipToEls.forEach((el, i) => {
-      if (el) el.value = DEFAULT_SETTINGS.nodeBarsExtraClipTo?.[i] ?? 'off';
-    });
-    nodeBarsExtraWidthSliders.forEach((el, i) => {
-      const v = DEFAULT_SETTINGS.nodeBarsExtraWidths?.[i] ?? '6';
-      if (el) el.value = v;
-      const out = $(`node-bars-${i + 2}-width-value`);
-      if (out) out.textContent = v;
-    });
-    nodeBarsExtraColorEls.forEach((el, i) => {
-      if (el) el.value = DEFAULT_SETTINGS.nodeBarsExtraColors?.[i] ?? '#2aa198';
-    });
-    nodeBarsExtraFillOpacitySliders.forEach((el, i) => {
-      const v = DEFAULT_SETTINGS.nodeBarsExtraFillOpacities?.[i] ?? '0.22';
-      if (el) el.value = v;
-      const out = $(`node-bars-${i + 2}-fill-opacity-value`);
-      if (out) out.textContent = v;
-    });
-    nodeBarsExtraStrokeOpacitySliders.forEach((el, i) => {
-      const v = DEFAULT_SETTINGS.nodeBarsExtraStrokeOpacities?.[i] ?? '0.55';
-      if (el) el.value = v;
-      const out = $(`node-bars-${i + 2}-stroke-opacity-value`);
-      if (out) out.textContent = v;
-    });
     nodeLabelShowEl.value     = DEFAULT_SETTINGS.nodeLabelAnnotation;
     branchLabelShowEl.value   = DEFAULT_SETTINGS.branchLabelAnnotation;
     if (nodeLabelColourBy)   nodeLabelColourBy.value   = '';
@@ -1624,8 +1500,6 @@ async function _initCore(root = document) {
     if (nodeLabelDpEl)   nodeLabelDpEl.value   = '';
     tipLabelShapeColorEl.value   = '#aaaaaa';
     tipLabelShapeColourBy.value  = '';
-    tipLabelShapeExtraEls.forEach(e => { e.value = 'off'; });
-    tipLabelShapeExtraColourBys.forEach(e => { e.value = ''; });
     if (branchShapeEl) branchShapeEl.value = DEFAULT_SETTINGS.branchShape;
     if (branchShapeWidthSlider) {
       branchShapeWidthSlider.value = _branchShapeWidthToSlider(DEFAULT_SETTINGS.branchShapeWidth);
@@ -1633,10 +1507,6 @@ async function _initCore(root = document) {
     }
     if (branchShapeColourByEl) branchShapeColourByEl.value = '';
     if (branchShapeCountByEl) branchShapeCountByEl.value = DEFAULT_SETTINGS.branchShapeCountBy;
-    branchShapeExtraEls.forEach(e => { if (e) e.value = 'off'; });
-    branchShapeExtraColors.forEach((e, i) => { if (e) e.value = DEFAULT_SETTINGS.branchShapesExtraColors?.[i] || '#aaaaaa'; });
-    branchShapeExtraColourBys.forEach(e => { if (e) e.value = ''; });
-    branchShapeExtraCountBys.forEach(e => { if (e) e.value = ''; });
 
     if (renderer) {
       renderer.setTipColourBy(null);
@@ -1839,13 +1709,7 @@ async function _initCore(root = document) {
       rootStubLength:   parseFloat(DEFAULT_SETTINGS.rootStubLength),
       nodeBarsEnabled:    nodeBarsShowEl.value !== 'off',
       nodeBarsHpdKey:     nodeBarsShowEl.value !== 'off' ? nodeBarsShowEl.value : null,
-      nodeBarsExtraHpdKeys: nodeBarsExtraShowEls.map(el => (el?.value && el.value !== 'off') ? el.value : null),
       nodeBarsClipTo: nodeBarsClipToEl?.value && nodeBarsClipToEl.value !== 'off' ? nodeBarsClipToEl.value : null,
-      nodeBarsExtraClipTo: nodeBarsExtraClipToEls.map(el => (el?.value && el.value !== 'off') ? el.value : null),
-      nodeBarsExtraColors: nodeBarsExtraColorEls.map(el => el?.value || '#2aa198'),
-      nodeBarsExtraWidths: nodeBarsExtraWidthSliders.map(el => parseInt(el?.value ?? '6')),
-      nodeBarsExtraFillOpacities: nodeBarsExtraFillOpacitySliders.map(el => parseFloat(el?.value ?? '0.22')),
-      nodeBarsExtraStrokeOpacities: nodeBarsExtraStrokeOpacitySliders.map(el => parseFloat(el?.value ?? '0.55')),
       nodeBarsRange:  nodeBarsRangeEl.value  === 'on',
       collapsedCladeSpacing:  (parseInt(collapsedCladeSpacingSlider?.value ?? '0') || 0) / 100,
       collapsedCladeSpan:     _collapsedSpanFraction(),
@@ -1854,15 +1718,10 @@ async function _initCore(root = document) {
       tipLabelAnnotation: _isTipNameValue(tipLabelShow.value) ? null
                         : tipLabelShow.value === 'off'   ? null
                         : tipLabelShow.value,
-      tipLabelShapesExtra:      tipLabelShapeExtraEls.map(e => e.value),
       branchShape:              branchShapeEl?.value || 'off',
       branchShapeWidth:         _branchShapeWidthFromSlider(branchShapeWidthSlider?.value ?? 50),
       branchShapeColourBy:      branchShapeColourByEl?.value || null,
       branchShapeCountBy:       branchShapeCountByEl?.value || null,
-      branchShapesExtra:        branchShapeExtraEls.map(e => e?.value || 'off'),
-      branchShapesExtraColors:  branchShapeExtraColors.map(e => e?.value || '#aaaaaa'),
-      branchShapesExtraColourBys: branchShapeExtraColourBys.map(e => e?.value || null),
-      branchShapesExtraCountBys: branchShapeExtraCountBys.map(e => e?.value || null),
       nodeLabelAnnotation: nodeLabelShowEl.value || null,
       branchLabelAnnotation: branchLabelShowEl.value || null,
       calCalibration:      calibration?.isActive ? calibration : null,
@@ -1878,8 +1737,6 @@ async function _initCore(root = document) {
       tipLabelsFilter:             tipLabelsFilterEl?.value    || null,
       nodeShapesFilter:            nodeShapesFilterEl?.value   || null,
       tipShapesFilter:             tipShapesFilterEl?.value    || null,
-      tipLabelsExtra:              [tipLabel2ShowEl?.value ?? 'off', tipLabel3ShowEl?.value ?? 'off', tipLabel4ShowEl?.value ?? 'off'],
-      tipLabelsExtraLayouts:       [tipLabel2LayoutEl?.value ?? 'append', tipLabel3LayoutEl?.value ?? 'append', tipLabel4LayoutEl?.value ?? 'append'],
     };
   }
 
@@ -1965,9 +1822,6 @@ async function _initCore(root = document) {
     // Every table setting that belongs to a theme (settings-table.js).
     settings.apply(t, { themeOnly: true });
     _syncCanvasWrapperBg(t.canvasBgColor);
-    if (branchShapeExtraColors[0]) branchShapeExtraColors[0].value = t.branchShape2Color || '#aaaaaa';
-    if (branchShapeExtraColors[1]) branchShapeExtraColors[1].value = t.branchShape3Color || '#aaaaaa';
-    if (branchShapeExtraColors[2]) branchShapeExtraColors[2].value = t.branchShape4Color || '#aaaaaa';
     // Paint brush / toolbar colour picker
     paintColourPickerEl.value = t.paintColour;
     if (renderer) {
@@ -6805,6 +6659,16 @@ async function _initCore(root = document) {
       collapsedRelayout:   () => _relayoutCollapsedSpan(),
       cladeHighlightStyle: (row, v) => renderer?.setCladeHighlightStyle({ [row.key]: v }),
       nodeBars:            () => applyNodeBars(),
+      tipLabelShapes:      () => { optionsVisibility.evaluate(); _syncTipLabelShapeCascadeToRenderer(); _syncControlVisibility(); },
+      tipLabelShapeExtraColourBy: (row, v, i) => {
+        renderer.setTipLabelShapeExtraColourBy(i, v || null);
+        _updateConfigureBtn(tipLabelShapeExtraConfigureRows[i], v);
+      },
+      branchShapeMode:     (row, v, i) => { _onBranchShapeModeChange(i + 1); _applyBranchShapeSettings(); },
+      branchShapeExtraColourBy: (row, v, i) => {
+        _updateConfigureBtn(branchShapeExtraConfigureRows[i], branchShapeExtraColourBys[i].value);
+        _applyBranchShapeSettings();
+      },
       branchShape:         () => _applyBranchShapeSettings(),
       legend:              () => applyLegend(),
       axisStyle:           () => applyAxisStyle(),
@@ -6879,38 +6743,6 @@ async function _initCore(root = document) {
     _syncControlVisibility();
   });
 
-  optionsController.on('tip-label2-show', () => {
-    _syncControlVisibility();
-    renderer?.setSettings(_buildRendererSettings());
-    saveSettings();
-  });
-
-  optionsController.on('tip-label3-show', () => {
-    _syncControlVisibility();
-    renderer?.setSettings(_buildRendererSettings());
-    saveSettings();
-  });
-
-  optionsController.on('tip-label4-show', () => {
-    _syncControlVisibility();
-    renderer?.setSettings(_buildRendererSettings());
-    saveSettings();
-  });
-
-  optionsController.on('tip-label2-layout', () => {
-    renderer?.setSettings(_buildRendererSettings());
-    saveSettings();
-  });
-
-  optionsController.on('tip-label3-layout', () => {
-    renderer?.setSettings(_buildRendererSettings());
-    saveSettings();
-  });
-
-  optionsController.on('tip-label4-layout', () => {
-    renderer?.setSettings(_buildRendererSettings());
-    saveSettings();
-  });
 
   optionsController.on('branch-label-show', () => {
     const schema = renderer?._annotationSchema ?? new Map();
@@ -7050,22 +6882,7 @@ async function _initCore(root = document) {
 
   for (let _i = 0; _i < EXTRA_SHAPE_COUNT; _i++) {
     const _idx = _i;
-    const _shapeId = `tip-label-shape-${_idx + 2}`;
-    const _colourById = `tip-label-shape-${_idx + 2}-colour-by`;
     const _configureId = `tip-label-shape-${_idx + 2}-configure-btn`;
-
-    optionsController.on(_shapeId, () => {
-      optionsVisibility.evaluate();
-      _syncTipLabelShapeCascadeToRenderer();
-      _syncControlVisibility();
-      saveSettings(); _markCustomTheme();
-    });
-
-    optionsController.on(_colourById, () => {
-      renderer.setTipLabelShapeExtraColourBy(_idx, tipLabelShapeExtraColourBys[_idx].value || null);
-      _updateConfigureBtn(tipLabelShapeExtraConfigureRows[_idx], tipLabelShapeExtraColourBys[_idx].value);
-      saveSettings();
-    });
 
     optionsController.on(_configureId, ({ type }) => {
       if (type !== 'click') return;
@@ -7107,30 +6924,12 @@ async function _initCore(root = document) {
 
   for (let i = 0; i < branchShapeExtraEls.length; i++) {
     const n = i + 2;
-    const shapeId = `branch-shape-${n}`;
-    const colorId = `branch-shape-${n}-color`;
-    const colourById = `branch-shape-${n}-colour-by`;
-    const countById = `branch-shape-${n}-count-by`;
     const configureId = `branch-shape-${n}-configure-btn`;
 
-    optionsController.on(shapeId, () => {
-      _onBranchShapeModeChange(i + 1);
-      _applyBranchShapeSettings();
-    });
     optionsController.on(`branch-shape-${n}-mutation`, () => {
       _onBranchShapeModeChange(i + 1, { fromMutationSelect: true });
       _applyBranchShapeSettings();
     });
-    optionsController.on(colorId, ({ type }) => {
-      if (type !== 'input') return;
-      _markCustomTheme();   // branchShape2–4Color are theme settings
-      _applyBranchShapeSettings();
-    });
-    optionsController.on(colourById, () => {
-      _updateConfigureBtn(branchShapeExtraConfigureRows[i], branchShapeExtraColourBys[i].value);
-      _applyBranchShapeSettings();
-    });
-    optionsController.on(countById, () => _applyBranchShapeSettings());
     optionsController.on(configureId, ({ type }) => {
       if (type !== 'click') return;
       openAnnotConfig(branchShapeExtraColourBys[i]?.value);
@@ -7564,44 +7363,6 @@ async function _initCore(root = document) {
     saveSettings();
     _syncControlVisibility();
   }
-
-  ['node-bars-show-2', 'node-bars-show-3', 'node-bars-show-4'].forEach(id => {
-    optionsController.on(id, applyNodeBars);
-  });
-  ['node-bars-2-clip-to', 'node-bars-3-clip-to', 'node-bars-4-clip-to'].forEach(id => {
-    optionsController.on(id, applyNodeBars);
-  });
-  ['node-bars-2-color', 'node-bars-3-color', 'node-bars-4-color'].forEach(id => {
-    optionsController.on(id, ({ type }) => {
-      if (type !== 'input') return;
-      _markCustomTheme();
-      applyNodeBars();
-    });
-  });
-  [2, 3, 4].forEach(n => {
-    optionsController.on(`node-bars-${n}-width-slider`, ({ type }) => {
-      if (type !== 'input') return;
-      const out = $(`node-bars-${n}-width-value`);
-      if (out) out.textContent = nodeBarsExtraWidthSliders[n - 2]?.value ?? '6';
-      applyNodeBars();
-    });
-  });
-  [2, 3, 4].forEach(n => {
-    optionsController.on(`node-bars-${n}-fill-opacity`, ({ type }) => {
-      if (type !== 'input') return;
-      const out = $(`node-bars-${n}-fill-opacity-value`);
-      if (out) out.textContent = nodeBarsExtraFillOpacitySliders[n - 2]?.value ?? '0.22';
-      applyNodeBars();
-    });
-  });
-  [2, 3, 4].forEach(n => {
-    optionsController.on(`node-bars-${n}-stroke-opacity`, ({ type }) => {
-      if (type !== 'input') return;
-      const out = $(`node-bars-${n}-stroke-opacity-value`);
-      if (out) out.textContent = nodeBarsExtraStrokeOpacitySliders[n - 2]?.value ?? '0.55';
-      applyNodeBars();
-    });
-  });
 
   /** True when Spacing is in effect (a non-zero value with a circle / square / triangle shape). */
   function _collapsedSpacingOn() {

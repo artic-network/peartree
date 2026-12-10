@@ -249,10 +249,68 @@ export const TYPEFACE_SETTINGS = [
     theme: true, effect: 'restyleRtt' },
 ];
 
+// ── List settings ───────────────────────────────────────────────────────────
+// Settings stored as an array, one element per repeated control ("2–4" sets).
+//
+//   key         settings key (an array)
+//   ids         the control ids, in array order
+//   kind        'color' | 'range' | 'select'
+//   fill        stored in place of an empty or missing control
+//   num         'int' | 'float' — element type the renderer wants
+//   renderer    TreeRenderer settings key (default: same as key; false = none)
+//   toRenderer  maps a stored element to the renderer's form
+//   blank       an empty string is a real value (restored, not skipped)
+//   writer      named controller function used to put a value into the control
+//   reset       value Reset Settings uses instead of the DEFAULT_SETTINGS entry
+//   themeKeys   per-element theme keys (the elements are theme settings)
+//   effect      controller effect, called with (row, value, index)
+//   sync        re-run control visibility after a change
+const set234 = (f) => [2, 3, 4].map(f);
+const offNull = (v) => (v && v !== 'off' ? v : null);
+const orNull  = (v) => v || null;
+const list = (key, ids, kind, extra) => ({ key, ids, kind, ...extra });
+
+/** Number of extra tip-label shapes (shapes 2–10). */
+export const EXTRA_TIP_LABEL_SHAPES = 9;
+const shapes2to10 = (f) => Array.from({ length: EXTRA_TIP_LABEL_SHAPES }, (_, i) => f(i + 2));
+
+export const LIST_SETTINGS = [
+  // Tip labels 2–4
+  list('tipLabelsExtra',        set234((n) => `tip-label${n}-show`),   'select', { effect: 'rendererSettings', sync: true }),
+  list('tipLabelsExtraLayouts', set234((n) => `tip-label${n}-layout`), 'select', { effect: 'rendererSettings' }),
+  // Tip-label shapes 2–10
+  list('tipLabelShapesExtra', shapes2to10((n) => `tip-label-shape-${n}`), 'select', { effect: 'tipLabelShapes' }),
+  list('tipLabelShapeExtraColourBys', shapes2to10((n) => `tip-label-shape-${n}-colour-by`), 'select',
+    { renderer: false, blank: true, reset: '', effect: 'tipLabelShapeExtraColourBy' }),
+  // Branch shapes 2–4
+  list('branchShapesExtra', set234((n) => `branch-shape-${n}`), 'select',
+    { fill: 'off', writer: 'branchShape', effect: 'branchShapeMode' }),
+  list('branchShapesExtraColors', set234((n) => `branch-shape-${n}-color`), 'color',
+    { fill: '#aaaaaa', themeKeys: set234((n) => `branchShape${n}Color`), effect: 'branchShape' }),
+  list('branchShapesExtraColourBys', set234((n) => `branch-shape-${n}-colour-by`), 'select',
+    { blank: true, reset: '', toRenderer: orNull, effect: 'branchShapeExtraColourBy' }),
+  list('branchShapesExtraCountBys', set234((n) => `branch-shape-${n}-count-by`), 'select',
+    { blank: true, toRenderer: orNull, effect: 'branchShape' }),
+  // Node bars 2–4
+  list('nodeBarsExtraEnabled', set234((n) => `node-bars-show-${n}`), 'select',
+    { fill: 'off', renderer: 'nodeBarsExtraHpdKeys', toRenderer: offNull, effect: 'nodeBars' }),
+  list('nodeBarsExtraClipTo', set234((n) => `node-bars-${n}-clip-to`), 'select',
+    { fill: 'off', toRenderer: offNull, effect: 'nodeBars' }),
+  list('nodeBarsExtraWidths', set234((n) => `node-bars-${n}-width-slider`), 'range',
+    { fill: '6', num: 'int', effect: 'nodeBars' }),
+  list('nodeBarsExtraColors', set234((n) => `node-bars-${n}-color`), 'color',
+    { fill: '#2aa198', effect: 'nodeBars' }),
+  list('nodeBarsExtraFillOpacities', set234((n) => `node-bars-${n}-fill-opacity`), 'range',
+    { fill: '0.22', num: 'float', effect: 'nodeBars' }),
+  list('nodeBarsExtraStrokeOpacities', set234((n) => `node-bars-${n}-stroke-opacity`), 'range',
+    { fill: '0.55', num: 'float', effect: 'nodeBars' }),
+];
+
 /** Keys of every table setting that belongs to a theme. */
 export const TABLE_THEME_KEYS = [
   ...SETTINGS.filter((r) => r.theme).map((r) => r.key),
   ...TYPEFACE_SETTINGS.filter((p) => p.theme).flatMap((p) => [p.key, p.styleKey]),
+  ...LIST_SETTINGS.flatMap((r) => r.themeKeys ?? []),
 ];
 
 const _toNum = (row, v) => {
@@ -269,12 +327,15 @@ const _toNum = (row, v) => {
  * @param {(id: string) => HTMLElement|null} opts.$   element lookup
  * @param {object[]} [opts.rows]
  * @param {object[]} [opts.typefaces]
+ * @param {object[]} [opts.lists]
+ * @param {Object<string, (el: HTMLElement, value: string) => void>} [opts.writers]
+ *        named functions for list rows that need more than `el.value = v`
  * @param {(typefaceKey: string, styleEl: HTMLElement, current: string|undefined, withFollowOption: boolean) => void} [opts.populateStyles]
  *        fills a style select with the styles of a typeface and selects `current`
  * @param {(typefaceKey: string) => string|undefined} [opts.defaultStyle]
  */
-export function createSettings({ $, rows = SETTINGS, typefaces = TYPEFACE_SETTINGS,
-                                 populateStyles = () => {}, defaultStyle = () => undefined }) {
+export function createSettings({ $, rows = SETTINGS, typefaces = TYPEFACE_SETTINGS, lists = LIST_SETTINGS,
+                                 populateStyles = () => {}, defaultStyle = () => undefined, writers = {} }) {
   const byKey  = new Map(rows.map((r) => [r.key, r]));
   const values = new Map();          // 'value' rows
   const els    = new Map();          // key → control element (looked up once)
@@ -313,6 +374,36 @@ export function createSettings({ $, rows = SETTINGS, typefaces = TYPEFACE_SETTIN
     syncLabel(row);
   };
 
+  // ── List rows ───────────────────────────────────────────────────────────────
+  const listByKey = new Map(lists.map((r) => [r.key, r]));
+  const listEls = (row) => {
+    if (!els.has(row.key)) els.set(row.key, row.ids.map((id) => $(id)));
+    return els.get(row.key);
+  };
+  /** Element `i` of a list setting as stored. */
+  const listValue = (row, e) => (row.fill != null ? (e?.value || row.fill) : (e?.value ?? ''));
+  const listRaw = (row) => listEls(row).map((e) => listValue(row, e));
+  const listTyped = (row) => listRaw(row).map((v) => (row.toRenderer ? row.toRenderer(v) : _toNum(row, v)));
+  const listLabel = (row, i) => {
+    if (row.kind !== 'range') return;
+    const lbl = $(`${row.ids[i].replace(/-slider$/, '')}-value`), e = listEls(row)[i];
+    if (lbl && e) lbl.textContent = e.value;
+  };
+  const listSet = (row, i, v) => {
+    const e = listEls(row)[i];
+    if (!e) return;
+    if (row.writer) writers[row.writer](e, v); else e.value = String(v);
+    listLabel(row, i);
+  };
+  const listWrite = (row, arr) => {
+    if (!Array.isArray(arr)) return;
+    arr.slice(0, row.ids.length).forEach((v, i) => {
+      // Sliders accept 0, and '' is a real value for `blank` rows.
+      if (row.kind === 'range' || row.blank ? v == null : !v) return;
+      listSet(row, i, v);
+    });
+  };
+
   // ── Typeface pairs ──────────────────────────────────────────────────────────
   const mainPair = typefaces.find((p) => p.main);
   const mainKey  = () => (mainPair ? $(mainPair.id)?.value : '') || '';
@@ -341,7 +432,9 @@ export function createSettings({ $, rows = SETTINGS, typefaces = TYPEFACE_SETTIN
 
   return {
     rows,
-    has: (key) => byKey.has(key),
+    has: (key) => byKey.has(key) || listByKey.has(key),
+    /** The controls of a list setting, in array order. */
+    controls: (key) => listEls(listByKey.get(key)),
     /** { key: stored value } for every row with a control or value. */
     snapshot() {
       const out = {};
@@ -349,6 +442,10 @@ export function createSettings({ $, rows = SETTINGS, typefaces = TYPEFACE_SETTIN
       for (const pair of typefaces) {
         out[pair.key]      = $(pair.id)?.value || '';
         out[pair.styleKey] = $(pair.styleId)?.value || '';
+      }
+      for (const row of lists) {
+        out[row.key] = listRaw(row);
+        row.themeKeys?.forEach((k, i) => { out[k] = out[row.key][i]; });
       }
       return out;
     },
@@ -367,6 +464,9 @@ export function createSettings({ $, rows = SETTINGS, typefaces = TYPEFACE_SETTIN
         out[pair.renderer[0]] = pair.main ? tf : (tf || null);
         out[pair.renderer[1]] = pair.main ? (style || defaultStyle(tf) || 'Regular') : (style || null);
       }
+      for (const row of lists) {
+        if (row.renderer !== false) out[row.renderer ?? row.key] = listTyped(row);
+      }
       return out;
     },
     /**
@@ -384,6 +484,10 @@ export function createSettings({ $, rows = SETTINGS, typefaces = TYPEFACE_SETTIN
         write(row, v);
       }
       applyTypefaces(src, themeOnly);
+      for (const row of lists) {
+        if (themeOnly) row.themeKeys?.forEach((k, i) => listSet(row, i, src[k] || row.fill));
+        else listWrite(row, src[row.key]);
+      }
     },
     /**
      * Reset every setting that is not part of a theme to its default.
@@ -396,6 +500,10 @@ export function createSettings({ $, rows = SETTINGS, typefaces = TYPEFACE_SETTIN
         if (!e) continue;
         e.value = defaults[row.key] ?? '';
         syncLabel(row);
+      }
+      for (const row of lists) {
+        if (row.themeKeys) continue;
+        row.ids.forEach((_, i) => listSet(row, i, row.reset ?? defaults[row.key]?.[i] ?? row.fill ?? ''));
       }
     },
     /**
@@ -426,6 +534,17 @@ export function createSettings({ $, rows = SETTINGS, typefaces = TYPEFACE_SETTIN
           if (row.sync) hooks.syncVisibility();
           if (row.rtt) hooks.restyleRtt();
         });
+      }
+      for (const row of lists) {
+        if (!row.effect) continue;
+        row.ids.forEach((id, i) => on(id, ({ type } = {}) => {
+          if (row.kind !== 'select' && type !== 'input') return;
+          listLabel(row, i);
+          if (row.themeKeys) hooks.markTheme();
+          hooks.effects[row.effect](row, listTyped(row)[i], i);
+          hooks.save();
+          if (row.sync) hooks.syncVisibility();
+        }));
       }
       for (const pair of typefaces) {
         const changed = () => {

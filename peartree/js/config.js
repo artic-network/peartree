@@ -103,9 +103,7 @@ export const PEARTREE_BASE_URL = 'http://peartree.live/';
 export const REQUIRED_THEME_KEYS = [
   // Every setting marked `theme` in settings-table.js.
   ...TABLE_THEME_KEYS,
-  // Theme settings that are not in the table: these have no plain control.
-  'branchShape2Color', 'branchShape3Color', 'branchShape4Color',
-  // Paint brush / clade-highlight colour picker
+  // Paint brush / clade-highlight colour picker: not in the table (no plain control).
   'paintColour',
 ];
 

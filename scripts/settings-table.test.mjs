@@ -1,8 +1,8 @@
 // Consistency checks for the settings table.  Run with:  npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SETTINGS, TABLE_THEME_KEYS, createSettings } from '../peartree/js/settings-table.js';
-import { REQUIRED_THEME_KEYS } from '../peartree/js/config.js';
+import { SETTINGS, LIST_SETTINGS, TABLE_THEME_KEYS, createSettings } from '../peartree/js/settings-table.js';
+import { REQUIRED_THEME_KEYS, DEFAULT_SETTINGS } from '../peartree/js/config.js';
 import { DEFAULT_THEME } from '../peartree/js/themes.js';
 
 test('every row has a unique key and, unless it is a value, a unique control id', () => {
@@ -56,4 +56,28 @@ test('snapshot, restore and renderer settings round-trip through fake controls',
   // A theme that leaves a colour empty inherits it from the named key.
   settings.apply({ tipLabelColor: '#abcdef' }, { themeOnly: true });
   assert.equal($('legend-text-color').value, '#abcdef');
+});
+
+test('list rows: unique keys and ids, defaults of the right length, round-trip', () => {
+  const ids = [...SETTINGS.filter((r) => r.id).map((r) => r.id), ...LIST_SETTINGS.flatMap((r) => r.ids)];
+  assert.equal(new Set(ids).size, ids.length);
+  const keys = [...SETTINGS.map((r) => r.key), ...LIST_SETTINGS.map((r) => r.key)];
+  assert.equal(new Set(keys).size, keys.length);
+  for (const r of LIST_SETTINGS) {
+    assert.ok(Array.isArray(DEFAULT_SETTINGS[r.key]), `${r.key} has no default`);
+    assert.equal(DEFAULT_SETTINGS[r.key].length, r.ids.length, r.key);
+    if (r.themeKeys) assert.equal(r.themeKeys.length, r.ids.length, r.key);
+  }
+  const els = new Map();
+  const $ = (id) => { if (!els.has(id)) els.set(id, { value: '', textContent: '' }); return els.get(id); };
+  const settings = createSettings({ $, rows: [], typefaces: [], writers: { branchShape: (el, v) => { el.value = v; } } });
+  settings.applyDefaults(DEFAULT_SETTINGS);
+  settings.apply({ nodeBarsExtraWidths: ['3', 0, null], nodeBarsExtraEnabled: ['height_95%_HPD', '', 'off'] });
+  const snap = settings.snapshot();
+  assert.deepEqual(snap.nodeBarsExtraWidths, ['3', '0', '6']);
+  assert.deepEqual(snap.nodeBarsExtraEnabled, ['height_95%_HPD', 'off', 'off']);
+  const rs = settings.rendererSettings();
+  assert.deepEqual(rs.nodeBarsExtraWidths, [3, 0, 6]);
+  assert.deepEqual(rs.nodeBarsExtraHpdKeys, ['height_95%_HPD', null, null]);
+  assert.equal($('node-bars-2-width-value').textContent, '3');
 });
