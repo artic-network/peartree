@@ -493,12 +493,10 @@ async function _initCore(root = document) {
   const legendDetailEl      = $('legend-detail');
   const axisDetailEl        = $('axis-detail');
   // Animation policy is not user-adjustable from the palette; keep values in state.
+  // Whether, and up to what tree size, to animate comes from the UI config.
   let introAnimationSetting = DEFAULT_SETTINGS.introAnimation;
-  let disableAnimationsSetting = !!DEFAULT_SETTINGS.disableAnimations;
-  let animationTipThresholdSetting = (() => {
-    const n = parseInt(DEFAULT_SETTINGS.animationTipThreshold, 10);
-    return Number.isFinite(n) && n >= 0 ? n : 0;
-  })();
+  let disableAnimationsSetting = _uiDisableAnimations;
+  let animationTipThresholdSetting = _uiAnimThreshold;
   const fontFamilyEl        = $('font-family-select');
   const fontTypefaceStyleEl = $('font-typeface-style-select');
   const nodeLabelTypefaceEl      = $('node-label-typeface-select');
@@ -1381,11 +1379,8 @@ async function _initCore(root = document) {
     axisDateFmtRow.style.display = 'none';
     _updateTimeOption();
     introAnimationSetting = DEFAULT_SETTINGS.introAnimation;
-    disableAnimationsSetting = !!DEFAULT_SETTINGS.disableAnimations;
-    {
-      const n = parseInt(DEFAULT_SETTINGS.animationTipThreshold, 10);
-      animationTipThresholdSetting = Number.isFinite(n) && n >= 0 ? n : 0;
-    }
+    disableAnimationsSetting = _uiDisableAnimations;
+    animationTipThresholdSetting = _uiAnimThreshold;
     _updateMinorOptions(DEFAULT_SETTINGS.axisMajorInterval, DEFAULT_SETTINGS.axisMinorInterval);
     // RTT date/interval controls — visual RTT appearance is set by applyTheme(defaultTheme) above.
     _updateRttMinorOptions(DEFAULT_SETTINGS.rttMajorInterval, DEFAULT_SETTINGS.rttMinorInterval);
