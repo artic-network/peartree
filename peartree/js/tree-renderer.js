@@ -167,6 +167,172 @@ function _evalFilterGroup(group, annotations, node = null) {
 // Canvas renderer
 // ─────────────────────────────────────────────────────────────────────────────
 
+// ── Renderer settings table ────────────────────────────────────────────────
+// One row per plain setting applied by TreeRenderer.setSettings():
+//   [settings key, renderer property, kind, fallback]
+// Settings that need more than a copy (typeface families, derived label
+// colours, the 2–N arrays, colour scales) are handled by hand in setSettings().
+const RAW      = 'raw';      // copy as supplied — the caller must provide the key
+const DEF      = 'def';      // s.key ?? fallback
+const NUM      = 'num';      // number, or fallback when null/absent
+const OR_NULL  = 'orNull';   // s.key || null
+const BOOL     = 'bool';     // !!s.key
+const KEEP     = 'keep';     // s.key ?? previous value ?? fallback
+const KEEP_NUM = 'keepNum';  // number, or previous value, or fallback
+const KEEP_IN  = 'keepIn';   // key present (even null) replaces; absent keeps the previous value
+
+/** Hover/selection marker settings share one set of eight keys per marker. */
+const _markerRows = (prefix) => [
+  [`${prefix}FillColor`,     `${prefix}FillColor`,     RAW],
+  [`${prefix}StrokeColor`,   `${prefix}StrokeColor`,   RAW],
+  [`${prefix}GrowthFactor`,  `${prefix}GrowthFactor`,  RAW],
+  [`${prefix}Growth`,        `${prefix}Growth`,        NUM, 0],
+  [`${prefix}MinSize`,       `${prefix}MinSize`,       RAW],
+  [`${prefix}FillOpacity`,   `${prefix}FillOpacity`,   RAW],
+  [`${prefix}StrokeWidth`,   `${prefix}StrokeWidth`,   RAW],
+  [`${prefix}StrokeOpacity`, `${prefix}StrokeOpacity`, RAW],
+];
+
+const RENDERER_SETTINGS = [
+  // Visual appearance
+  ['bgColor',               'bgColor',                RAW],
+  ['branchColor',           'branchColor',            RAW],
+  ['branchWidth',           'branchWidth',            RAW],
+  ['tipLabelFontSize',      'fontSize',               RAW],
+  ['typefaceKey',           '_typefaceKey',           DEF, 'Monospace'],
+  ['tipLabelTypefaceKey',   '_tipLabelTypefaceKey',   DEF, null],   // null = follow main typeface
+  ['tipLabelTypefaceStyle', '_tipLabelTypefaceStyle', DEF, null],
+  // Tip and node shapes
+  ['tipRadius',             'tipRadius',              RAW],
+  ['tipShapeHaloSize',      'tipHaloSize',            RAW],
+  ['tipShapeColor',         'tipShapeColor',          RAW],
+  ['tipShapeBgColor',       'tipShapeBgColor',        RAW],
+  ['nodeRadius',            'nodeRadius',             RAW],
+  ['nodeShapeHaloSize',     'nodeHaloSize',           RAW],
+  ['nodeShapeColor',        'nodeShapeColor',         RAW],
+  ['nodeShapeBgColor',      'nodeShapeBgColor',       RAW],
+  // Tip labels
+  ['tipLabelColor',         'labelColor',             RAW],
+  ['selectedLabelStyle',    'selectedLabelStyle',     DEF, 'bold'],
+  ['tipLabelsOff',          '_tipLabelsOff',          DEF, false],
+  ['tipLabelDecimalPlaces', '_tipLabelDecimalPlaces', DEF, null],   // null = auto (schema formatter)
+  ['tipLabelSpacing',       'tipLabelSpacing',        NUM, 3],
+  // Tip-label shapes
+  ['tipLabelShape',           '_tipLabelShape',           DEF, 'off'],
+  ['tipLabelShapeColor',      '_tipLabelShapeColor',      DEF, '#aaaaaa'],
+  ['tipLabelShapeSize',       '_tipLabelShapeSize',       NUM, 50],  // % of row height, or px width for 'block'
+  ['tipLabelShapeMarginLeft', '_tipLabelShapeMarginLeft', NUM, 2],
+  ['tipLabelShapeSpacing',    '_tipLabelShapeSpacing',    NUM, 3],
+  // Branch shapes and branch colouring
+  ['branchShapeHeightPct',  '_branchShapeHeightPct',  NUM, 50],     // % of row height
+  ['branchShapeWidth',      '_branchShapeWidth',      NUM, 1],      // multiple of shape height
+  ['branchShapeAlign',      '_branchShapeAlign',      DEF, 'center'],
+  ['branchShapeSpacing',    '_branchShapeSpacing',    NUM, 3],
+  ['branchShapeColor',      '_branchShapeColor',      DEF, '#aaaaaa'],
+  ['branchShapeHalo',       '_branchShapeHalo',       NUM, 0],
+  ['branchShapeHaloColor',  '_branchShapeHaloColor',  DEF, '#02292e'],
+  ['branchShapeCountBy',    '_branchShapeCountBy',    OR_NULL],
+  ['branchShapeColourBy',   '_branchShapeColourBy',   OR_NULL],
+  ['branchColourBy',        '_branchColourBy',        OR_NULL],
+  // Layout geometry
+  ['elbowRadius',           'elbowRadius',            RAW],
+  ['rootStubLength',        'rootStubLength',         RAW],
+  ['rootStemPct',           'rootStemPct',            NUM, 0],      // whole-tree stem as % of tree age
+  ['clampNegativeBranches', 'clampNegativeBranches',  BOOL],
+  // Hover and selection markers
+  ..._markerRows('tipHover'),
+  ..._markerRows('nodeHover'),
+  ..._markerRows('selectedTip'),
+  ..._markerRows('selectedNode'),
+  // Node bars (95% HPD intervals drawn behind branches)
+  ['nodeBarsEnabled',       'nodeBarsEnabled',        DEF, false],
+  ['nodeBarsHpdKey',        'nodeBarsHpdKey',         KEEP_IN],
+  ['nodeBarsClipTo',        'nodeBarsClipTo',         KEEP_IN],
+  ['nodeBarsColor',         'nodeBarsColor',          DEF, '#2aa198'],
+  ['nodeBarsWidth',         'nodeBarsWidth',          DEF, 6],
+  ['nodeBarsLine',          'nodeBarsLine',           DEF, 'off'],
+  ['nodeBarsRange',         'nodeBarsRange',          DEF, false],
+  ['nodeBarsFillOpacity',   'nodeBarsFillOpacity',    NUM, 0.22],
+  ['nodeBarsStrokeOpacity', 'nodeBarsStrokeOpacity',  NUM, 0.55],
+  // Calendar dates: active TreeCalibration (explicit null clears it) and format
+  ['calCalibration',        '_calCalibration',        KEEP_IN],
+  ['calDateFormat',         '_calDateFormat',         KEEP, 'yyyy-MM-dd'],
+  // Node labels
+  ['nodeLabelAnnotation',    'nodeLabelAnnotation',     OR_NULL],
+  ['nodeLabelDecimalPlaces', '_nodeLabelDecimalPlaces', DEF, null],  // null = auto
+  ['nodeLabelPosition',      'nodeLabelPosition',       DEF, 'right'],
+  ['nodeLabelFontSize',      'nodeLabelFontSize',       NUM, 9],
+  ['nodeLabelColor',         'nodeLabelColor',          DEF, '#aaaaaa'],
+  ['nodeLabelSpacing',       'nodeLabelSpacing',        NUM, 4],
+  ['nodeLabelTypefaceKey',   '_nodeLabelTypefaceKey',   DEF, null],
+  ['nodeLabelTypefaceStyle', '_nodeLabelTypefaceStyle', DEF, null],
+  // Branch labels
+  ['branchLabelAnnotation',    'branchLabelAnnotation',     OR_NULL],
+  ['branchLabelDecimalPlaces', '_branchLabelDecimalPlaces', DEF, null],
+  ['branchLabelPosition',      'branchLabelPosition',       DEF, 'above'],  // 'above' | 'below'
+  ['branchLabelFontSize',      'branchLabelFontSize',       NUM, 9],
+  ['branchLabelColor',         'branchLabelColor',          DEF, '#aaaaaa'],
+  ['branchLabelSpacing',       'branchLabelSpacing',        NUM, 4],
+  ['branchLabelTypefaceKey',   '_branchLabelTypefaceKey',   DEF, null],
+  ['branchLabelTypefaceStyle', '_branchLabelTypefaceStyle', DEF, null],
+  // Collapsed clades
+  ['collapsedCladeOpacity',       '_collapsedCladeOpacity',       KEEP_NUM, 0.25],
+  ['collapsedCladeStrokeWidth',   '_collapsedCladeStrokeWidth',   KEEP_NUM, 1],
+  ['collapsedCladeStrokeOpacity', '_collapsedCladeStrokeOpacity', KEEP_NUM, 1],
+  ['collapsedCladeShape',         '_collapsedCladeShape',         KEEP, 'triangle'],
+  ['collapsedCladePosition',      '_collapsedCladePosition',      KEEP, 'latest'],
+  ['collapsedCladeSizeBy',        '_collapsedCladeSizeBy',        KEEP, 'area'],
+  ['collapsedCladeMaxSize',       '_collapsedCladeMaxSize',       KEEP_NUM, 30],
+  ['collapsedCladeBgColor',       '_collapsedCladeBgColor',       KEEP, null],      // null = follow tip halo colour
+  ['collapsedCladeHaloSize',      '_collapsedCladeHaloSize',      KEEP_NUM, null],  // null = follow tip halo
+  ['collapsedCladeSpan',          '_collapsedCladeSpan',          KEEP_NUM, 0.1],   // fraction 0–1
+  ['collapsedCladeFontSize',      '_collapsedCladeFontSize',      KEEP_NUM, 11],
+  ['collapsedCladeTypefaceKey',   '_collapsedCladeTypefaceKey',   DEF, null],
+  ['collapsedCladeTypefaceStyle', '_collapsedCladeTypefaceStyle', DEF, null],
+  // Clade highlights
+  ['cladeHighlightLeftEdge',      'cladeHighlightLeftEdge',      KEEP, 'atRoot'],
+  ['cladeHighlightRightEdge',     'cladeHighlightRightEdge',     KEEP, 'atLabels'],
+  ['cladeHighlightColour',        'cladeHighlightColour',        KEEP, '#ffaa00'],
+  ['cladeHighlightPadding',       'cladeHighlightPadding',       KEEP_NUM, 6],
+  ['cladeHighlightRadius',        'cladeHighlightRadius',        KEEP_NUM, 4],
+  ['cladeHighlightStrokeWidth',   'cladeHighlightStrokeWidth',   KEEP_NUM, 1],
+  ['cladeHighlightFillOpacity',   'cladeHighlightFillOpacity',   KEEP_NUM, 0.15],
+  ['cladeHighlightStrokeOpacity', 'cladeHighlightStrokeOpacity', KEEP_NUM, 0.70],
+  // Display filters: a filter id, or null = always show
+  ['nodeBarsFilter',     '_nodeBarsFilterId',     KEEP_IN],
+  ['nodeLabelsFilter',   '_nodeLabelsFilterId',   KEEP_IN],
+  ['branchLabelsFilter', '_branchLabelsFilterId', KEEP_IN],
+  ['branchShapesFilter', '_branchShapesFilterId', KEEP_IN],
+  ['tipLabelsFilter',    '_tipLabelsFilterId',    KEEP_IN],
+  ['nodeShapesFilter',   '_nodeShapesFilterId',   KEEP_IN],
+  ['tipShapesFilter',    '_tipShapesFilterId',    KEEP_IN],
+];
+
+/** Apply one RENDERER_SETTINGS row from settings object s to target. */
+function _applySettingRow(target, s, [key, prop, kind, fallback]) {
+  const v = s[key];
+  switch (kind) {
+    case RAW:      target[prop] = v; break;
+    case DEF:      target[prop] = v ?? fallback; break;
+    case NUM:      target[prop] = v != null ? +v : fallback; break;
+    case OR_NULL:  target[prop] = v || null; break;
+    case BOOL:     target[prop] = !!v; break;
+    case KEEP:     target[prop] = v ?? target[prop] ?? fallback; break;
+    case KEEP_NUM: target[prop] = v != null ? +v : (target[prop] ?? fallback); break;
+    case KEEP_IN:  target[prop] = key in s ? (v ?? null) : (target[prop] ?? null); break;
+  }
+}
+
+/** An n-slot array filled from src (when it is an array), with `fill` for missing slots. */
+function _slots(src, n, fill, map = (v) => v ?? fill) {
+  const out = Array(n).fill(fill);
+  if (Array.isArray(src)) {
+    for (let i = 0; i < n && i < src.length; i++) out[i] = map(src[i]);
+  }
+  return out;
+}
+
+
 export class TreeRenderer {
   /**
    * @param {HTMLCanvasElement} canvas
@@ -197,13 +363,11 @@ export class TreeRenderer {
     this._nodeLabelRenderer   = new AnnotationLabelRenderer();
     this._branchLabelRenderer = new AnnotationLabelRenderer();
 
-    // Apply all rendering settings supplied by the caller (no built-in defaults).
     // Solved decoration padding (see _updateScaleX / _updateMinScaleY).
     this.treePaddingLeft   = 0;
     this.treePaddingRight  = 0;
     this.treePaddingTop    = 0;
     this.treePaddingBottom = 0;
-    this.setSettings(settings, /*redraw*/ false);
 
     // X scale: always fills the viewport width – recomputed on resize / font change.
     this.scaleX = 1;
@@ -329,8 +493,6 @@ export class TreeRenderer {
     this._tipColourScale   = null;   // Map<value, CSS colour> | null
     this._nodeColourBy     = null;   // annotation key for internal nodes, or null
     this._nodeColourScale  = null;   // Map<value, CSS colour> | null
-    this._branchColourBy   = null;   // annotation key for branch colouring, or null
-    this._branchColourScale = null;  // Map<value, CSS colour> | null
     this._labelColourBy    = null;   // annotation key for tip labels, or null
     this._labelColourScale = null;   // Map<value, CSS colour> | null
     this._nodeLabelColourBy    = null;   // annotation key for node label colouring, or null
@@ -339,32 +501,12 @@ export class TreeRenderer {
     this._branchLabelColourScale = null;   // Map<value, CSS colour> | null
     this._tipLabelShapeColourBy    = null;   // annotation key for tip-label shapes, or null
     this._tipLabelShapeColourScale = null;   // Map<value, CSS colour> | null
-    this._tipLabelShape            = 'off';  // 'off' | 'square' | 'circle' | 'block'
-    this._tipLabelShapeColor       = '#aaaaaa';
-    this._tipLabelShapeSize        = 50;     // 1–100: % of scaleY (square/circle) or absolute px width (block)
-    this._tipLabelShapeMarginLeft  = 2;      // px gap before shape
-    this._tipLabelShapeSpacing     = 3;      // px gap between consecutive shapes
-    // Extra tip-label shapes 2–10 (share shape 1's colour/size; progressive disclosure)
-    this._tipLabelShapesExtra         = Array(9).fill('off');  // shape type per extra slot
-    this._tipLabelShapeExtraColourBys = Array(9).fill(null);   // annotation key per extra slot
-    this._tipLabelShapeExtraColourScales = Array(9).fill(null); // colour scale per extra slot
-    // Branch shapes (shape 1 + extra shape sets 2-4)
-    this._branchShape            = 'off';   // 'off' | 'rectangle' | 'ellipse'
-    this._branchShapeHeightPct   = 50;      // % of tip spacing (scaleY)
-    this._branchShapeWidth       = 1;       // width as a multiple of shape height
-    this._branchShapeAlign       = 'center'; // 'center' | 'left' | 'right'
-    this._branchShapeSpacing     = 3;       // px between shapes and at edges
-    this._branchShapeColor       = '#aaaaaa';
-    this._branchShapeColourBy    = null;
-    this._branchShapeColourScale = null;
-    this._branchShapeCountBy     = null;    // integer annotation key controlling count (0-99)
-    this._branchShapeHalo        = 0;       // px
-    this._branchShapeHaloColor   = '#02292e';
-    this._branchShapesExtra            = Array(3).fill('off');
-    this._branchShapesExtraColors      = Array(3).fill('#aaaaaa');
-    this._branchShapesExtraColourBys   = Array(3).fill(null);
-    this._branchShapesExtraColourScales= Array(3).fill(null);
-    this._branchShapesExtraCountBys    = Array(3).fill(null);
+    // Extra tip-label shapes 2–10 and extra branch shape sets 2–4: colour-by
+    // keys and scales (the shapes themselves come from setSettings).
+    this._tipLabelShapeExtraColourBys    = Array(9).fill(null);
+    this._tipLabelShapeExtraColourScales = Array(9).fill(null);
+    this._branchShapesExtraColourBys     = Array(3).fill(null);
+    this._branchShapesExtraColourScales  = Array(3).fill(null);
     this._crossfadeAlpha    = 0;      // 1→0; 0 = not animating
 
     // Legend (drawing delegated to LegendRenderer; registered via setLegendRenderer)
@@ -386,302 +528,99 @@ export class TreeRenderer {
     this._layoutSolverDebug = false;
     this._layoutSolvedScaleY = null;
 
+    // Apply the rendering settings supplied by the caller (see setSettings).
+    this.setSettings(settings, /*redraw*/ false);
+
     this._setupEvents();
     this._loop();
   }
 
   /**
-   * Apply a Theme instance, overwriting all rendering-option properties.
-   * Pass redraw=false during construction to skip the draw call.
-   */
-  /**
    * Apply a complete set of visual and layout settings to the renderer.
    * All property values must be correctly typed (numbers as numbers, not strings).
    * Called by the constructor (redraw=false) and may be called externally at any time.
    *
-   * @param {object}  s        Settings object — see property assignments below for all keys.
+   * Plain settings are listed in RENDERER_SETTINGS above; the ones below need
+   * more than a copy.
+   *
+   * @param {object}  s        Settings object.
    * @param {boolean} redraw   When true (default) and data is loaded, triggers a repaint.
    */
   setSettings(s, redraw = true) {
-    // ── Visual appearance ───────────────────────────────────────────────────
-    this.bgColor           = s.bgColor;
-    this.branchColor       = s.branchColor;
-    this.branchWidth       = s.branchWidth;
-    this.fontSize          = s.tipLabelFontSize;
-    this._typefaceKey      = s.typefaceKey      ?? 'Monospace';
-    this.fontFamily        = TYPEFACES[this._typefaceKey]?.family ?? this._typefaceKey ?? 'monospace';
-    this._typefaceStyle    = s.typefaceStyle    ?? (TYPEFACES[this._typefaceKey]?.defaultStyle ?? 'Regular');
-    this._tipLabelTypefaceKey   = s.tipLabelTypefaceKey   ?? null;  // null = follow main typeface
-    this._tipLabelTypefaceStyle = s.tipLabelTypefaceStyle ?? null;
+    for (const row of RENDERER_SETTINGS) _applySettingRow(this, s, row);
 
-    // ── Tip shape ───────────────────────────────────────────────────────────
-    this.tipRadius         = s.tipRadius;
-    this.tipHaloSize       = s.tipShapeHaloSize;
-    this.tipShapeColor     = s.tipShapeColor;
-    this.tipShapeBgColor   = s.tipShapeBgColor;
+    // ── Typeface ────────────────────────────────────────────────────────────
+    this.fontFamily     = TYPEFACES[this._typefaceKey]?.family ?? this._typefaceKey ?? 'monospace';
+    this._typefaceStyle = s.typefaceStyle ?? (TYPEFACES[this._typefaceKey]?.defaultStyle ?? 'Regular');
 
-    // ── Node shape ──────────────────────────────────────────────────────────
-    this.nodeRadius        = s.nodeRadius;
-    this.nodeHaloSize      = s.nodeShapeHaloSize;
-    this.nodeShapeColor    = s.nodeShapeColor;
-    this.nodeShapeBgColor  = s.nodeShapeBgColor;
-
-    // ── Labels ──────────────────────────────────────────────────────────────
+    // ── Tip labels ──────────────────────────────────────────────────────────
     // dimLabelColor and selectedLabelColor are derived from tipLabelColor when
     // not explicitly supplied, matching the logic in setLabelColor().
     const { dim: _dim, selected: _sel } = TreeRenderer._deriveLabelColors(s.tipLabelColor);
-    this.labelColor         = s.tipLabelColor;
     this.dimLabelColor      = s.dimLabelColor      ?? _dim;
     this.selectedLabelColor = s.selectedLabelColor ?? _sel;
-    this.selectedLabelStyle = s.selectedLabelStyle ?? 'bold';
-    this.tipLabelAnnotation         = (s.tipLabelAnnotation === 'name' || s.tipLabelAnnotation === 'names') ? null : (s.tipLabelAnnotation ?? null);
-    this._tipLabelsOff               = s.tipLabelsOff ?? false;
-    this._tipLabelDecimalPlaces      = s.tipLabelDecimalPlaces  ?? null;  // null = auto (schema formatter)
-    // ── Extra tip labels 2–4 (shown to the right of label 1) ────────────────
-    this._tipLabelsExtra = Array(3).fill('off');
-    if (Array.isArray(s.tipLabelsExtra)) {
-      s.tipLabelsExtra.forEach((v, i) => { if (i < 3) this._tipLabelsExtra[i] = (v === 'names' ? 'name' : (v ?? 'off')); });
-    }
-    this._tipLabelsExtraLayouts = Array(3).fill('append');
-    if (Array.isArray(s.tipLabelsExtraLayouts)) {
-      s.tipLabelsExtraLayouts.forEach((v, i) => { if (i < 3) this._tipLabelsExtraLayouts[i] = v ?? 'append'; });
-    }
-
-    // ── Tip-label shapes ─────────────────────────────────────────────────────
-    this._tipLabelShape            = s.tipLabelShape            ?? 'off';
-    this._tipLabelShapeColor       = s.tipLabelShapeColor       ?? '#aaaaaa';
-    this._tipLabelShapeSize        = +(s.tipLabelShapeSize        ?? 50);
-    this._tipLabelShapeMarginLeft  = +(s.tipLabelShapeMarginLeft  ?? 2);
-    this._tipLabelShapeSpacing     = +(s.tipLabelShapeSpacing     ?? 3);
-    // ── Extra tip-label shapes 2–10 (share shape 1's colour/size) ────
-    // Always reinitialise the shapes array (setSettings fully resets visual state).
-    // ColourBy/Scale arrays are lazily created here on first call, then preserved
-    // across subsequent setSettings calls (they are maintained by setTipLabelShapeExtraColourBy).
-    this._tipLabelShapesExtra = Array(9).fill('off');
-    if (!this._tipLabelShapeExtraColourBys) {
-      this._tipLabelShapeExtraColourBys    = Array(9).fill(null);
-      this._tipLabelShapeExtraColourScales = Array(9).fill(null);
-    }
-    if (Array.isArray(s.tipLabelShapesExtra)) {
-      s.tipLabelShapesExtra.forEach((v, i) => { if (i < 9) this._tipLabelShapesExtra[i] = v ?? 'off'; });
-    } else if (s.tipLabelShape2) {
-      // Backward compat: old single shape-2 setting
-      this._tipLabelShapesExtra[0] = s.tipLabelShape2;
-    }
-
-    // ── Branch shapes ───────────────────────────────────────────────────────
-    this._branchShape          = _baseBranchShape(s.branchShape ?? 'off');
-    this._branchShapeHeightPct = +(s.branchShapeHeightPct ?? 50);
-    this._branchShapeWidth     = +(s.branchShapeWidth     ?? 1);
-    this._branchShapeAlign     = s.branchShapeAlign     ?? 'center';
-    this._branchShapeSpacing   = +(s.branchShapeSpacing   ?? 3);
-    this._branchShapeColor     = s.branchShapeColor     ?? '#aaaaaa';
-    this._branchShapeHalo      = +(s.branchShapeHalo      ?? 0);
-    this._branchShapeHaloColor = s.branchShapeHaloColor ?? '#02292e';
-    this._branchShapeCountBy   = s.branchShapeCountBy   || null;
-    this._branchColourBy       = s.branchColourBy       || null;
-    this._branchColourScale    = this._branchColourBy
-      ? this._buildColourScale(this._branchColourBy)
-      : null;
-    this._branchShapeColourBy  = s.branchShapeColourBy  || null;
-    this._branchShapeColourScale = this._branchShapeColourBy
-      ? this._buildColourScale(this._branchShapeColourBy)
-      : null;
-
-    this._branchShapesExtra = Array(3).fill('off');
-    if (Array.isArray(s.branchShapesExtra)) {
-      s.branchShapesExtra.forEach((v, i) => { if (i < 3) this._branchShapesExtra[i] = _baseBranchShape(v ?? 'off'); });
-    }
-    this._branchShapesExtraColors = Array(3).fill('#aaaaaa');
-    if (Array.isArray(s.branchShapesExtraColors)) {
-      s.branchShapesExtraColors.forEach((v, i) => { if (i < 3 && v) this._branchShapesExtraColors[i] = v; });
-    }
-    if (!Array.isArray(this._branchShapesExtraColourBys) || this._branchShapesExtraColourBys.length !== 3) {
-      this._branchShapesExtraColourBys = Array(3).fill(null);
-    }
-    if (!Array.isArray(this._branchShapesExtraColourScales) || this._branchShapesExtraColourScales.length !== 3) {
-      this._branchShapesExtraColourScales = Array(3).fill(null);
-    }
-    if (Array.isArray(s.branchShapesExtraColourBys)) {
-      s.branchShapesExtraColourBys.forEach((v, i) => {
-        if (i < 3) {
-          this._branchShapesExtraColourBys[i] = v || null;
-          this._branchShapesExtraColourScales[i] = this._branchShapesExtraColourBys[i]
-            ? this._buildColourScale(this._branchShapesExtraColourBys[i])
-            : null;
-        }
-      });
-    }
-    this._branchShapesExtraCountBys = Array(3).fill(null);
-    if (Array.isArray(s.branchShapesExtraCountBys)) {
-      s.branchShapesExtraCountBys.forEach((v, i) => { if (i < 3) this._branchShapesExtraCountBys[i] = v || null; });
-    }
-
-    // ── Layout geometry ─────────────────────────────────────────────────────
-    // Canvas spacing is handled via CSS padding on #tree-axis-wrapper;
-    // the renderer always fills the canvas edge-to-edge.
-    this.elbowRadius            = s.elbowRadius;
-    this.rootStubLength         = s.rootStubLength;
-    this.rootStemPct            = +(s.rootStemPct ?? 0);  // whole-tree stem as % of tree age
-    this.clampNegativeBranches  = !!s.clampNegativeBranches;
-
-    // ── Hover ───────────────────────────────────────────────────────────────
-    this.tipHoverFillColor       = s.tipHoverFillColor;
-    this.tipHoverStrokeColor     = s.tipHoverStrokeColor;
-    this.tipHoverGrowthFactor    = s.tipHoverGrowthFactor;
-    this.tipHoverGrowth          = +(s.tipHoverGrowth ?? 0);
-    this.tipHoverMinSize         = s.tipHoverMinSize;
-    this.tipHoverFillOpacity     = s.tipHoverFillOpacity;
-    this.tipHoverStrokeWidth     = s.tipHoverStrokeWidth;
-    this.tipHoverStrokeOpacity   = s.tipHoverStrokeOpacity;
-    this.nodeHoverFillColor      = s.nodeHoverFillColor;
-    this.nodeHoverStrokeColor    = s.nodeHoverStrokeColor;
-    this.nodeHoverGrowthFactor   = s.nodeHoverGrowthFactor;
-    this.nodeHoverGrowth         = +(s.nodeHoverGrowth ?? 0);
-    this.nodeHoverMinSize        = s.nodeHoverMinSize;
-    this.nodeHoverFillOpacity    = s.nodeHoverFillOpacity;
-    this.nodeHoverStrokeWidth    = s.nodeHoverStrokeWidth;
-    this.nodeHoverStrokeOpacity  = s.nodeHoverStrokeOpacity;
-
-    // ── Selection ───────────────────────────────────────────────────────────
-    this.selectedTipStrokeColor   = s.selectedTipStrokeColor;
-    this.selectedTipFillColor     = s.selectedTipFillColor;
-    this.selectedTipGrowthFactor  = s.selectedTipGrowthFactor;
-    this.selectedTipGrowth        = +(s.selectedTipGrowth ?? 0);
-    this.selectedTipMinSize       = s.selectedTipMinSize;
-    this.selectedTipFillOpacity   = s.selectedTipFillOpacity;
-    this.selectedTipStrokeWidth   = s.selectedTipStrokeWidth;
-    this.selectedTipStrokeOpacity = s.selectedTipStrokeOpacity;
-    this.selectedNodeStrokeColor   = s.selectedNodeStrokeColor;
-    this.selectedNodeFillColor     = s.selectedNodeFillColor;
-    this.selectedNodeGrowthFactor  = s.selectedNodeGrowthFactor;
-    this.selectedNodeGrowth        = +(s.selectedNodeGrowth ?? 0);
-    this.selectedNodeMinSize       = s.selectedNodeMinSize;
-    this.selectedNodeFillOpacity   = s.selectedNodeFillOpacity;
-    this.selectedNodeStrokeWidth   = s.selectedNodeStrokeWidth;
-    this.selectedNodeStrokeOpacity = s.selectedNodeStrokeOpacity;
-
-    // ── Node bars (95% HPD intervals drawn behind branches) ─────────────────
-    this.nodeBarsEnabled    = s.nodeBarsEnabled    ?? false;
-    this.nodeBarsHpdKey     = 'nodeBarsHpdKey' in s ? (s.nodeBarsHpdKey ?? null) : (this.nodeBarsHpdKey ?? null);
-    this.nodeBarsClipTo     = 'nodeBarsClipTo' in s ? (s.nodeBarsClipTo ?? null) : (this.nodeBarsClipTo ?? null);
-    this.nodeBarsColor      = s.nodeBarsColor      ?? '#2aa198';
-    this.nodeBarsWidth      = s.nodeBarsWidth      ?? 6;
-    if (!Array.isArray(this.nodeBarsExtraHpdKeys)) this.nodeBarsExtraHpdKeys = [null, null, null];
-    if (!Array.isArray(this.nodeBarsExtraClipTo)) this.nodeBarsExtraClipTo = [null, null, null];
-    if (!Array.isArray(this.nodeBarsExtraWidths)) this.nodeBarsExtraWidths = [6, 6, 6];
-    if (!Array.isArray(this.nodeBarsExtraColors)) this.nodeBarsExtraColors = ['#2aa198', '#2aa198', '#2aa198'];
-    if (!Array.isArray(this.nodeBarsExtraFillOpacities)) this.nodeBarsExtraFillOpacities = [0.22, 0.22, 0.22];
-    if (!Array.isArray(this.nodeBarsExtraStrokeOpacities)) this.nodeBarsExtraStrokeOpacities = [0.55, 0.55, 0.55];
-    if ('nodeBarsExtraHpdKeys' in s && Array.isArray(s.nodeBarsExtraHpdKeys)) {
-      this.nodeBarsExtraHpdKeys = [0, 1, 2].map(i => s.nodeBarsExtraHpdKeys[i] ?? null);
-    }
-    if ('nodeBarsExtraClipTo' in s && Array.isArray(s.nodeBarsExtraClipTo)) {
-      this.nodeBarsExtraClipTo = [0, 1, 2].map(i => s.nodeBarsExtraClipTo[i] ?? null);
-    }
-    if ('nodeBarsExtraWidths' in s && Array.isArray(s.nodeBarsExtraWidths)) {
-      this.nodeBarsExtraWidths = [0, 1, 2].map(i => +s.nodeBarsExtraWidths[i] || 6);
-    }
-    if ('nodeBarsExtraColors' in s && Array.isArray(s.nodeBarsExtraColors)) {
-      this.nodeBarsExtraColors = [0, 1, 2].map(i => s.nodeBarsExtraColors[i] ?? '#2aa198');
-    }
-    if ('nodeBarsExtraFillOpacities' in s && Array.isArray(s.nodeBarsExtraFillOpacities)) {
-      this.nodeBarsExtraFillOpacities = [0, 1, 2].map(i => s.nodeBarsExtraFillOpacities[i] != null ? +s.nodeBarsExtraFillOpacities[i] : 0.22);
-    }
-    if ('nodeBarsExtraStrokeOpacities' in s && Array.isArray(s.nodeBarsExtraStrokeOpacities)) {
-      this.nodeBarsExtraStrokeOpacities = [0, 1, 2].map(i => s.nodeBarsExtraStrokeOpacities[i] != null ? +s.nodeBarsExtraStrokeOpacities[i] : 0.55);
-    }
-    this.nodeBarsLine = s.nodeBarsLine ?? 'off';
-    this.nodeBarsRange       = s.nodeBarsRange       ?? false;
-    this.nodeBarsFillOpacity   = s.nodeBarsFillOpacity   != null ? +s.nodeBarsFillOpacity   : 0.22;
-    this.nodeBarsStrokeOpacity = s.nodeBarsStrokeOpacity != null ? +s.nodeBarsStrokeOpacity : 0.55;
-
-    // ── Calendar-date label support ───────────────────────────────────────
-    // calCalibration: active TreeCalibration instance (or null)
-    // calDateFormat:  format string used by decYearToString()
-    // Use 'in' check so an explicit null from _buildRendererSettings properly clears the calibration.
-    this._calCalibration = 'calCalibration' in s ? (s.calCalibration ?? null) : (this._calCalibration ?? null);
-    this._calDateFormat  = s.calDateFormat  ?? this._calDateFormat  ?? 'yyyy-MM-dd';
-
-    // ── Node labels (internal-node annotation labels drawn on top) ────────
-    this.nodeLabelAnnotation      = s.nodeLabelAnnotation || null;
-    this._nodeLabelDecimalPlaces = s.nodeLabelDecimalPlaces ?? null;  // null = auto
-    this.nodeLabelPosition   = s.nodeLabelPosition   ?? 'right';
-    this.nodeLabelFontSize   = s.nodeLabelFontSize   != null ? +s.nodeLabelFontSize : 9;
-    this.nodeLabelColor      = s.nodeLabelColor      ?? '#aaaaaa';
-    this.nodeLabelSpacing    = s.nodeLabelSpacing    != null ? +s.nodeLabelSpacing  : 4;
-    this._nodeLabelTypefaceKey   = s.nodeLabelTypefaceKey   ?? null;  // null = follow main typeface
-    this._nodeLabelTypefaceStyle = s.nodeLabelTypefaceStyle ?? null;
-
-    // ── Branch labels (annotation labels at the midpoint of each branch) ──
-    this.branchLabelAnnotation      = s.branchLabelAnnotation || null;
-    this._branchLabelDecimalPlaces  = s.branchLabelDecimalPlaces ?? null;  // null = auto
-    this.branchLabelPosition        = s.branchLabelPosition   ?? 'above';  // 'above' | 'below'
-    this.branchLabelFontSize        = s.branchLabelFontSize   != null ? +s.branchLabelFontSize : 9;
-    this.branchLabelColor           = s.branchLabelColor      ?? '#aaaaaa';
-    this.branchLabelSpacing         = s.branchLabelSpacing    != null ? +s.branchLabelSpacing  : 4;
-    this._branchLabelTypefaceKey    = s.branchLabelTypefaceKey   ?? null;  // null = follow main typeface
-    this._branchLabelTypefaceStyle  = s.branchLabelTypefaceStyle ?? null;
-
-    this.tipLabelSpacing     = s.tipLabelSpacing     != null ? +s.tipLabelSpacing   : 3;
-
-    // ── Aligned tip labels ────────────────────────────────────────────────
-    // Value is a string: 'off' | 'aligned' | 'dashed' | 'dots' | 'solid'
-    // Accept legacy boolean true for backwards compatibility.
+    this.tipLabelAnnotation = (s.tipLabelAnnotation === 'name' || s.tipLabelAnnotation === 'names') ? null : (s.tipLabelAnnotation ?? null);
+    // Extra tip labels 2–4 (shown to the right of label 1).
+    this._tipLabelsExtra        = _slots(s.tipLabelsExtra, 3, 'off', (v) => (v === 'names' ? 'name' : (v ?? 'off')));
+    this._tipLabelsExtraLayouts = _slots(s.tipLabelsExtraLayouts, 3, 'append');
+    // 'off' | 'aligned' | 'dashed' | 'dots' | 'solid'; legacy booleans accepted.
     const _al = s.tipLabelAlign ?? 'off';
     this.tipLabelAlign = (_al === true || _al === 'on') ? 'aligned' : (_al === false ? 'off' : _al);
 
-    // ── Intro animation style — persisted across tree loads. ──────────────
+    // ── Extra tip-label shapes 2–10 (share shape 1's size) ──────────────────
+    // Their colour-by keys and scales are kept across calls: they are
+    // maintained by setTipLabelShapeExtraColourBy().
+    this._tipLabelShapesExtra = _slots(s.tipLabelShapesExtra, 9, 'off');
+    if (!Array.isArray(s.tipLabelShapesExtra) && s.tipLabelShape2) {
+      this._tipLabelShapesExtra[0] = s.tipLabelShape2;   // legacy single shape-2 setting
+    }
+
+    // ── Branch shapes and colour scales ─────────────────────────────────────
+    this._branchShape            = _baseBranchShape(s.branchShape ?? 'off');
+    this._branchColourScale      = this._branchColourBy ? this._buildColourScale(this._branchColourBy) : null;
+    this._branchShapeColourScale = this._branchShapeColourBy ? this._buildColourScale(this._branchShapeColourBy) : null;
+    // Extra branch shape sets 2–4.  Colour-by keys are kept when not supplied.
+    this._branchShapesExtra         = _slots(s.branchShapesExtra, 3, 'off', (v) => _baseBranchShape(v ?? 'off'));
+    this._branchShapesExtraColors   = _slots(s.branchShapesExtraColors, 3, '#aaaaaa', (v) => v || '#aaaaaa');
+    this._branchShapesExtraCountBys = _slots(s.branchShapesExtraCountBys, 3, null, (v) => v || null);
+    if (Array.isArray(s.branchShapesExtraColourBys)) {
+      s.branchShapesExtraColourBys.slice(0, 3).forEach((v, i) => {
+        this._branchShapesExtraColourBys[i]    = v || null;
+        this._branchShapesExtraColourScales[i] = v ? this._buildColourScale(v) : null;
+      });
+    }
+
+    // ── Extra node bars 2–4: replaced only when an array is supplied ────────
+    const _keepSlots = (key, fill, map) => {
+      if (Array.isArray(s[key])) this[key] = _slots(s[key], 3, fill, map);
+      else if (!Array.isArray(this[key])) this[key] = Array(3).fill(fill);
+    };
+    _keepSlots('nodeBarsExtraHpdKeys', null);
+    _keepSlots('nodeBarsExtraClipTo', null);
+    _keepSlots('nodeBarsExtraWidths', 6, (v) => +v || 6);
+    _keepSlots('nodeBarsExtraColors', '#2aa198');
+    _keepSlots('nodeBarsExtraFillOpacities', 0.22, (v) => (v != null ? +v : 0.22));
+    _keepSlots('nodeBarsExtraStrokeOpacities', 0.55, (v) => (v != null ? +v : 0.55));
+
+    // ── Animation — kept across tree loads when not supplied ────────────────
     if (s.introAnimation !== undefined) this._introAnimationStyle = s.introAnimation;
     if (s.disableAnimations !== undefined) {
-      this._disableAnimations = s.disableAnimations === true
-        || s.disableAnimations === 1
-        || s.disableAnimations === '1'
-        || String(s.disableAnimations).toLowerCase() === 'on'
-        || String(s.disableAnimations).toLowerCase() === 'true';
+      const d = s.disableAnimations;
+      this._disableAnimations = d === true || d === 1 || d === '1'
+        || ['on', 'true'].includes(String(d).toLowerCase());
     }
     if (s.animationTipThreshold !== undefined) {
       const n = parseInt(s.animationTipThreshold, 10);
       this._animationTipThreshold = Number.isFinite(n) && n >= 0 ? n : 0;
     }
 
-    // ── Collapsed clades ─────────────────────────────────────────────────
-    this._collapsedCladeOpacity      = s.collapsedCladeOpacity      != null ? +s.collapsedCladeOpacity      : (this._collapsedCladeOpacity      ?? 0.25);
-    this._collapsedCladeStrokeWidth  = s.collapsedCladeStrokeWidth  != null ? +s.collapsedCladeStrokeWidth  : (this._collapsedCladeStrokeWidth  ?? 1);
-    this._collapsedCladeStrokeOpacity = s.collapsedCladeStrokeOpacity != null ? +s.collapsedCladeStrokeOpacity : (this._collapsedCladeStrokeOpacity ?? 1);
-    this._collapsedCladeShape    = s.collapsedCladeShape    ?? (this._collapsedCladeShape    ?? 'triangle');
-    this._collapsedCladePosition = s.collapsedCladePosition ?? (this._collapsedCladePosition ?? 'latest');
-    this._collapsedCladeSizeBy   = s.collapsedCladeSizeBy   ?? (this._collapsedCladeSizeBy   ?? 'area');
-    this._collapsedCladeMaxSize  = s.collapsedCladeMaxSize  != null ? +s.collapsedCladeMaxSize  : (this._collapsedCladeMaxSize  ?? 30);
-    this._collapsedCladeBgColor  = s.collapsedCladeBgColor ?? (this._collapsedCladeBgColor ?? null);  // null = follow tip halo colour
-    this._collapsedCladeHaloSize = s.collapsedCladeHaloSize != null ? +s.collapsedCladeHaloSize : (this._collapsedCladeHaloSize ?? null);  // null = follow tip halo
-    this._collapsedCladeSpan     = s.collapsedCladeSpan     != null ? +s.collapsedCladeSpan     : (this._collapsedCladeSpan     ?? 0.1);  // fraction 0–1
-    this._collapsedCladeSpacing  = s.collapsedCladeSpacing  != null ? Math.min(1, Math.max(0, +s.collapsedCladeSpacing || 0)) : (this._collapsedCladeSpacing ?? 0);  // fraction 0–1
-    this._collapsedCladeFontSize = s.collapsedCladeFontSize != null ? +s.collapsedCladeFontSize : (this._collapsedCladeFontSize ?? 11);
-    this._collapsedCladeTypefaceKey   = s.collapsedCladeTypefaceKey   ?? null;  // null = follow main typeface
-    this._collapsedCladeTypefaceStyle = s.collapsedCladeTypefaceStyle ?? null;
-
-    // ── Clade highlights ──────────────────────────────────────────────────
-    this.cladeHighlightLeftEdge    = s.cladeHighlightLeftEdge    ?? (this.cladeHighlightLeftEdge    ?? 'atRoot');
-    this.cladeHighlightRightEdge   = s.cladeHighlightRightEdge   ?? (this.cladeHighlightRightEdge   ?? 'atLabels');
-    this.cladeHighlightPadding     = s.cladeHighlightPadding     != null ? +s.cladeHighlightPadding     : (this.cladeHighlightPadding     ?? 6);
-    this.cladeHighlightRadius      = s.cladeHighlightRadius      != null ? +s.cladeHighlightRadius      : (this.cladeHighlightRadius      ?? 4);
-    this.cladeHighlightStrokeWidth = s.cladeHighlightStrokeWidth != null ? +s.cladeHighlightStrokeWidth : (this.cladeHighlightStrokeWidth ?? 1);
-    this.cladeHighlightFillOpacity = s.cladeHighlightFillOpacity != null ? +s.cladeHighlightFillOpacity : (this.cladeHighlightFillOpacity ?? 0.15);
-    this.cladeHighlightStrokeOpacity = s.cladeHighlightStrokeOpacity != null ? +s.cladeHighlightStrokeOpacity : (this.cladeHighlightStrokeOpacity ?? 0.70);
-
-    // ── Display feature filters ───────────────────────────────────────────
-    // Each is a filter ID (string) or null = always show.
-    // _filterDefinitions is a Map<id, Filter> injected from filter-manager.js.
-    this._filterDefinitions     = s._filterDefinitions   ?? (this._filterDefinitions   ?? new Map());
-    this._nodeBarsFilterId      = 'nodeBarsFilter'       in s ? (s.nodeBarsFilter       ?? null) : (this._nodeBarsFilterId      ?? null);
-    this._nodeLabelsFilterId    = 'nodeLabelsFilter'     in s ? (s.nodeLabelsFilter     ?? null) : (this._nodeLabelsFilterId    ?? null);
-    this._branchLabelsFilterId  = 'branchLabelsFilter'   in s ? (s.branchLabelsFilter   ?? null) : (this._branchLabelsFilterId  ?? null);
-    this._branchShapesFilterId  = 'branchShapesFilter'   in s ? (s.branchShapesFilter   ?? null) : (this._branchShapesFilterId  ?? null);
-    this._tipLabelsFilterId     = 'tipLabelsFilter'      in s ? (s.tipLabelsFilter      ?? null) : (this._tipLabelsFilterId     ?? null);
-    this._nodeShapesFilterId    = 'nodeShapesFilter'     in s ? (s.nodeShapesFilter     ?? null) : (this._nodeShapesFilterId    ?? null);
-    this._tipShapesFilterId     = 'tipShapesFilter'      in s ? (s.tipShapesFilter      ?? null) : (this._tipShapesFilterId     ?? null);
-    this.cladeHighlightColour      = s.cladeHighlightColour      ?? (this.cladeHighlightColour      ?? '#ffaa00');
+    // ── Collapsed clades / filters ──────────────────────────────────────────
+    // Spacing is a fraction 0–1, kept when not supplied.
+    this._collapsedCladeSpacing = s.collapsedCladeSpacing != null
+      ? Math.min(1, Math.max(0, +s.collapsedCladeSpacing || 0))
+      : (this._collapsedCladeSpacing ?? 0);
+    // Map<id, Filter> injected from filter-manager.js.
+    this._filterDefinitions = s._filterDefinitions ?? this._filterDefinitions ?? new Map();
 
     // Propagate bg colour to an attached legend renderer.
     this._legendRenderer?.setBgColor(this.bgColor, this._skipBg);
