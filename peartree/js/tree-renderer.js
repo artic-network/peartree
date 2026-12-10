@@ -2502,26 +2502,12 @@ export class TreeRenderer {
     }
     const r = this.tipRadius;
     const tipOuterR = r > 0 ? r + this.tipHaloSize : 0;
-    // Count active extra shapes to determine the total label-shape width.
-    const _activeExtras = [];
-    if (this._tipLabelShape !== 'off') {
-      for (const s of this._tipLabelShapesExtra) { if (s === 'off') break; _activeExtras.push(s); }
-    }
-    const shapeExtra = this._tipLabelShape !== 'off'
-      ? this._tipLabelShapeMarginLeft + this._shapeSize(this._tipLabelShapeSize, this._tipLabelShape)
-        + (_activeExtras.length > 0 ? this._tipLabelShapeSpacing : 0)
-      : 0;
-    let shapesExtraWidth = 0;
-    for (let i = 0; i < _activeExtras.length; i++) {
-      shapesExtraWidth += this._shapeSize(this._tipLabelShapeSize, _activeExtras[i])
-        + (i < _activeExtras.length - 1 ? this._tipLabelShapeSpacing : 0);
-    }
     // _labelOverhead: the fixed non-text portion added to every tip's label clearance.
     // treePaddingRight is set dynamically in _updateScaleX (= tipOuterR) and is
     // NOT included here — it is only used for the no-labels plotWNoLabels path.
     // Keep overhead in sync with _drawNodesAndLabels() label anchor:
     // baseX = tipX + outlineR, then text starts at baseX + shape offsets + tipLabelSpacing.
-    this._labelOverhead = Math.max(tipOuterR, 5) + this.tipLabelSpacing + shapeExtra + shapesExtraWidth;
+    this._labelOverhead = Math.max(tipOuterR, 5) + this.tipLabelSpacing + this._tipLabelShapesWidth();
     this.labelRightPad  = this._maxLabelWidth + this._labelOverhead;
   }
 
@@ -4838,12 +4824,19 @@ export class TreeRenderer {
   /**
    * Total width (px) of the tip-label shapes drawn between a tip and its label
    * text (margin, shape 1, extra shapes and their gaps); 0 when none are shown.
-   * Derived from _labelOverhead, which _measureLabels keeps in step with drawing.
+   * Computed live because shape sizes scale with the current row height.
    */
   _tipLabelShapesWidth() {
-    if (this._labelOverhead == null) return 0;
-    const tipOuterR = this.tipRadius > 0 ? this.tipRadius + (this.tipHaloSize ?? 0) : 0;
-    return Math.max(0, this._labelOverhead - Math.max(tipOuterR, 5) - (this.tipLabelSpacing ?? 0));
+    if (this._tipLabelShape === 'off') return 0;
+    const extras = [];
+    for (const s of this._tipLabelShapesExtra) { if (s === 'off') break; extras.push(s); }
+    let w = this._tipLabelShapeMarginLeft + this._shapeSize(this._tipLabelShapeSize, this._tipLabelShape)
+          + (extras.length > 0 ? this._tipLabelShapeSpacing : 0);
+    for (let i = 0; i < extras.length; i++) {
+      w += this._shapeSize(this._tipLabelShapeSize, extras[i])
+         + (i < extras.length - 1 ? this._tipLabelShapeSpacing : 0);
+    }
+    return w;
   }
 
   /** The collapsed-clade nodes of the current layout (cached per layout). */
