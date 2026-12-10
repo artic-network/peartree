@@ -461,9 +461,6 @@ export class TreeRenderer {
     this._reorderToY            = null;   // Map<id, newY>
     this._reorderFromCollapsedN = null;   // Map<id, oldCollapsedTipCount>
     this._reorderToCollapsedN   = null;   // Map<id, newCollapsedTipCount>
-    this._reorderFromScaleY     = null;   // viewport scaleY at animation start (fitViewport mode)
-    this._reorderToScaleY       = null;   // viewport scaleY target
-    this._reorderToOffsetY      = null;   // viewport offsetY target
     this._reorderAlpha          = 1;      // 0→1; 1 = not animating
 
     // Intro animation (played once per tree load)
@@ -692,10 +689,9 @@ export class TreeRenderer {
    * viewport (scaleY / offsetY), so the caller can handle zoom-restoration
    * itself with _setTarget as usual.
    *
-   * Pass fitViewport:true to also lerp scaleY/offsetY to fit the new layout
-   * in the same animation pass, keeping everything in sync.
+   * Pass immediate:true to install the new layout in one step.
    */
-  setDataAnimated(nodes, nodeMap, maxX, maxY, { fitViewport = false, immediate = false } = {}) {
+  setDataAnimated(nodes, nodeMap, maxX, maxY, { immediate = false } = {}) {
     if (!immediate && (this._disableAnimations || this._tooLargeToAnimate(maxY, nodes.length))) {
       return this.setData(nodes, nodeMap, maxX, maxY);
     }
@@ -729,12 +725,7 @@ export class TreeRenderer {
     // The new row order can change the top/bottom padding (e.g. a large collapsed
     // clade shape moving to the first row), so re-seat the view at the same zoom
     // relative to fit-to-window instead of leaving a stale vertical offset.
-    if (fitViewport) {
-      this._updateScaleX(immediate);
-      this._updateMinScaleY();
-    } else {
-      this._refitKeepingZoom(immediate);
-    }
+    this._refitKeepingZoom(immediate);
     // Rebuild numeric colour scales for the new visible node set.
     this._rebuildNumericColourScales();
 
@@ -766,25 +757,6 @@ export class TreeRenderer {
     this._reorderToY          = toY;
     this._reorderFromCollapsedN = fromCollapsedN;
     this._reorderToCollapsedN   = toCollapsedN;
-    // Optionally lerp the viewport in the same animation so it stays in sync.
-    if (fitViewport) {
-      this._reorderFromScaleY  = this.scaleY;
-      // Compute where fitToWindow() would land, using the same clamping logic
-      // as _setTarget, WITHOUT snapping scaleY/offsetY (an immediate snap would
-      // pre-jump to the final scale before the first animation frame, causing a
-      // visible one-frame flash and making subsequent drags start from the wrong
-      // position because the "from" snapshot would pick up the pre-jumped value).
-      const rawOffsetY           = this.treePaddingTop - this.minScaleY;
-      this._reorderToScaleY      = this.minScaleY;
-      this._reorderToOffsetY     = this._clampedOffsetY(rawOffsetY, this._reorderToScaleY);
-      // Keep the spring target in sync so it doesn't re-animate after the
-      // reorder finishes.  Don't snap immediately — the reorder owns the lerp.
-      this._targetScaleY   = this._reorderToScaleY;
-      this._targetOffsetY  = this._reorderToOffsetY;
-      this._animating      = false;   // suppress spring while reorder runs
-    } else {
-      this._reorderFromScaleY = null;
-    }
     this._reorderAlpha  = 0;
     this._dirty = true;
   }
@@ -3066,7 +3038,7 @@ export class TreeRenderer {
     }
   }
 
-  /** Snap a reorder animation to its final rows (and viewport), then clear it. */
+  /** Snap a reorder animation to its final rows, then clear it. */
   _finishReorder() {
     if (this.nodes && this._reorderToY) {
       for (const node of this.nodes) {
@@ -3078,10 +3050,6 @@ export class TreeRenderer {
         }
       }
     }
-    if (this._reorderFromScaleY !== null) {
-      this.scaleY  = this._reorderToScaleY;
-      this.offsetY = this._reorderToOffsetY;
-    }
     this._clearReorder();
   }
 
@@ -3091,9 +3059,6 @@ export class TreeRenderer {
     this._reorderToY            = null;
     this._reorderFromCollapsedN = null;
     this._reorderToCollapsedN   = null;
-    this._reorderFromScaleY     = null;
-    this._reorderToScaleY       = null;
-    this._reorderToOffsetY      = null;
     this._reorderAlpha          = 1;
   }
 
