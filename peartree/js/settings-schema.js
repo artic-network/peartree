@@ -1,12 +1,13 @@
 /**
  * settings-schema.js
  *
- * Single source of truth for the URL-builder tool at /settings.
- * Imports DEFAULT_SETTINGS directly from config.js so defaults are always
- * in sync.  THEMES is not imported here because themes.js re-exports a
- * package symbol that requires a bundler; instead, BUILT_IN_THEMES lists
- * the names of the built-in themes and should be updated when themes.js
- * gains or loses a theme entry.
+ * Metadata for the URL-builder tool at /settings.
+ *
+ * The entries for settings that have a palette control, and the list of
+ * built-in themes, are generated from the code (settings-schema-generated.js,
+ * written by `npm run docs:settings`).  The entries below are the settings
+ * that are not palette controls.  DEFAULT_SETTINGS comes straight from
+ * config.js so defaults are always in sync.
  *
  * Exports:
  *   URL_PARAMS       – UI-visibility flags that become plain ?key=0 params
@@ -15,13 +16,10 @@
  *   DEFAULT_SETTINGS – re-exported from config.js for convenience
  */
 
-export { DEFAULT_SETTINGS } from './config.js';
+import { BUILT_IN_THEMES, GENERATED_SETTINGS_SCHEMA } from './settings-schema-generated.js';
 
-/**
- * Names of the built-in themes (mirrors the keys of THEMES in themes.js).
- * Update this list when a theme is added or removed from themes.js.
- */
-export const BUILT_IN_THEMES = ['Monochrome', 'ARTIC', 'BEAST', "O'Toole", 'MCM'];
+export { DEFAULT_SETTINGS } from './config.js';
+export { BUILT_IN_THEMES };
 
 // ── URL boolean flags (value '0' hides, absent / '1' shows) ──────────────
 export const URL_PARAMS = [
@@ -62,440 +60,107 @@ export const URL_PARAMS = [
 // type: 'select' | 'boolean' | 'number' | 'text'
 // options: [{value, label}] for select type
 // min/max/step: for number type
-export const SETTINGS_SCHEMA = [
-  // ── Tree layout ────────────────────────────────────────────────────────
+
+/** Settings the generated schema leaves out: array settings, animation policy, theme choice, panels. */
+const OTHER_SETTINGS = [
   {
-    key: 'introAnimation',
-    label: 'Intro animation',
-    group: 'Tree',
-    type: 'select',
+    key: "introAnimation",
+    label: "Intro animation",
+    group: "Tree",
+    type: "select",
     options: [
-      { value: 'x-then-y',    label: 'X then Y (default)' },
-      { value: 'y-then-x',    label: 'Y then X' },
-      { value: 'simultaneous',label: 'Simultaneous' },
-      { value: 'from-bottom', label: 'From bottom' },
-      { value: 'from-top',    label: 'From top' },
-      { value: 'none',        label: 'None' },
+      { value: "x-then-y", label: "X then Y (default)" },
+      { value: "y-then-x", label: "Y then X" },
+      { value: "simultaneous", label: "Simultaneous" },
+      { value: "from-bottom", label: "From bottom" },
+      { value: "from-top", label: "From top" },
+      { value: "none", label: "None" },
     ],
-    desc: 'Opening animation style when a tree loads.',
+    desc: "Opening animation style when a tree loads.",
   },
   {
-    key: 'disableAnimations',
-    label: 'Disable animations',
-    group: 'Tree',
-    type: 'boolean',
-    desc: 'Disable all tree/canvas animated transitions.',
+    key: "disableAnimations",
+    label: "Disable animations",
+    group: "Tree",
+    type: "boolean",
+    desc: "Disable all tree/canvas animated transitions.",
   },
   {
-    key: 'animationTipThreshold',
-    label: 'Animation tip threshold',
-    group: 'Tree',
-    type: 'number',
-    min: 0, max: 500000, step: 100,
-    desc: 'Auto-disable intro/reorder animations when visible tips exceed this value (0 = never).',
+    key: "animationTipThreshold",
+    label: "Animation tip threshold",
+    group: "Tree",
+    type: "number",
+    min: 0,
+    max: 500000,
+    step: 100,
+    desc: "Auto-disable intro/reorder animations when visible tips exceed this value (0 = never).",
   },
   {
-    key: 'rootStemPct',
-    label: 'Root stem length (%)',
-    group: 'Tree',
-    type: 'number',
-    min: 0, max: 20, step: 1,
-    desc: 'Root stem length as a percentage of the tree age (0–20).',
-  },
-
-  // ── Branches ───────────────────────────────────────────────────────────
-  {
-    key: 'branchColor',
-    label: 'Branch colour',
-    group: 'Branches',
-    type: 'text',
-    placeholder: 'e.g. #f2f1e6',
-    desc: 'Default branch-line colour (CSS colour string).',
+    key: "tipLabelsExtra",
+    label: "Extra tip labels (2–4)",
+    group: "Tip Labels",
+    type: "text",
+    placeholder: "[\"off\",\"off\",\"off\"]",
+    desc: "Array of three values for labels 2–4: off, name, or annotation key.",
   },
   {
-    key: 'branchColourBy',
-    label: 'Branch colour-by annotation',
-    group: 'Branches',
-    type: 'text',
-    placeholder: 'e.g. country',
-    desc: 'Annotation key used to colour branch lines. Use user_colour or leave blank for the default branch colour.',
+    key: "tipLabelsExtraLayouts",
+    label: "Extra label layout modes (2–4)",
+    group: "Tip Labels",
+    type: "text",
+    placeholder: "[\"append\",\"append\",\"append\"]",
+    desc: "Array of three layout modes: append, align, join-space, join-pipe, join-slash, join-underscore, join-dash.",
   },
   {
-    key: 'branchWidth',
-    label: 'Branch width (px)',
-    group: 'Branches',
-    type: 'number',
-    min: 0.5, max: 8, step: 0.5,
-    desc: 'Branch-line stroke width in pixels.',
+    key: "branchShapesExtra",
+    label: "Extra branch shapes",
+    group: "Branch Shapes",
+    type: "text",
+    desc: "Internal array for extra shape rows 2–4 (typically edited via UI).",
   },
   {
-    key: 'elbowRadius',
-    label: 'Elbow radius (px)',
-    group: 'Branches',
-    type: 'number',
-    min: 0, max: 20, step: 1,
-    desc: 'Rounded-corner radius for branch elbows in pixels.',
-  },
-
-  // ── Tip labels ─────────────────────────────────────────────────────────
-  {
-    key: 'tipLabelShow',
-    label: 'Tip labels',
-    group: 'Tip labels',
-    type: 'select',
-    options: [
-      { value: 'off',   label: 'Off' },
-      { value: 'name',  label: 'Name (default)' },
-    ],
-    desc: 'Which annotation to show as tip labels. Use "name" for tip names, "off" to hide, or an annotation key from the tree.',
+    key: "selectedTheme",
+    label: "Theme",
+    group: "Theme",
+    type: "select",
+    options: BUILT_IN_THEMES.map((name) => ({ value: name, label: name })),
+    desc: "Visual colour theme.",
   },
   {
-    key: 'tipLabelAlign',
-    label: 'Tip label alignment',
-    group: 'Tip labels',
-    type: 'select',
-    options: [
-      { value: 'off',     label: 'At tip (default)' },
-      { value: 'aligned', label: 'Aligned (right-aligned, no connector)' },
-      { value: 'dots',    label: 'Dots connector' },
-      { value: 'dashed',  label: 'Dashed connector' },
-      { value: 'solid',   label: 'Solid connector' },
-    ],
-    desc: 'Alignment style for tip labels.',
+    key: "dataTableOpen",
+    label: "Data table open at startup",
+    group: "Panels",
+    type: "boolean",
+    desc: "Open the Data Table panel automatically on load.",
   },
   {
-    key: 'tipLabelSpacing',
-    label: 'Tip label spacing (px)',
-    group: 'Tip labels',
-    type: 'number',
-    min: 0, max: 20, step: 1,
-    desc: 'Gap between tip circle and label text.',
+    key: "dataTablePinned",
+    label: "Data table pinned (docked)",
+    group: "Panels",
+    type: "boolean",
+    desc: "Pin (dock) the Data Table panel so it takes up permanent screen space.",
   },
   {
-    key: 'tipLabelsExtra',
-    label: 'Extra tip labels (2–4)',
-    group: 'Tip labels',
-    type: 'text',
-    placeholder: '["off","off","off"]',
-    desc: 'Array of three values for labels 2–4: off, name, or annotation key.',
+    key: "rttOpen",
+    label: "Root-to-tip open at startup",
+    group: "Panels",
+    type: "boolean",
+    desc: "Open the Root-to-Tip panel automatically on load.",
   },
   {
-    key: 'tipLabelsExtraLayouts',
-    label: 'Extra label layout modes (2–4)',
-    group: 'Tip labels',
-    type: 'text',
-    placeholder: '["append","append","append"]',
-    desc: 'Array of three layout modes: append, align, join-space, join-pipe, join-slash, join-underscore, join-dash.',
+    key: "rttPinned",
+    label: "Root-to-tip pinned (docked)",
+    group: "Panels",
+    type: "boolean",
+    desc: "Pin (dock) the RTT panel so it takes up permanent screen space.",
   },
   {
-    key: 'tipLabelFontSize',
-    label: 'Tip label font size (px)',
-    group: 'Tip labels',
-    type: 'number',
-    min: 6, max: 48, step: 1,
-    desc: 'Main label font size for tip labels.',
-  },
-
-  // ── Node labels ─────────────────────────────────────────────────────────
-  {
-    key: 'nodeLabelAnnotation',
-    label: 'Node label annotation key',
-    group: 'Node labels',
-    type: 'text',
-    placeholder: 'e.g. bootstrap',
-    desc: 'Annotation key to display as internal-node labels (e.g. "bootstrap"). Leave blank to hide.',
-  },
-  {
-    key: 'nodeLabelPosition',
-    label: 'Node label position',
-    group: 'Node labels',
-    type: 'select',
-    options: [
-      { value: 'right',      label: 'Right of node (default)' },
-      { value: 'above-left', label: 'Above branch, left of node' },
-      { value: 'below-left', label: 'Below branch, left of node' },
-    ],
-    desc: 'Where to draw internal-node labels relative to the node.',
-  },
-  {
-    key: 'nodeLabelFontSize',
-    label: 'Node label font size (px)',
-    group: 'Node labels',
-    type: 'number',
-    min: 6, max: 48, step: 1,
-    desc: 'Font size for internal-node labels.',
-  },
-
-  // ── Branch labels ───────────────────────────────────────────────────────
-  {
-    key: 'branchLabelAnnotation',
-    label: 'Branch label annotation key',
-    group: 'Branch labels',
-    type: 'text',
-    placeholder: 'e.g. bootstrap',
-    desc: 'Annotation key to display at branch midpoints. Leave blank to hide.',
-  },
-  {
-    key: 'branchLabelPosition',
-    label: 'Branch label position',
-    group: 'Branch labels',
-    type: 'select',
-    options: [
-      { value: 'above', label: 'Above branch (default)' },
-      { value: 'below', label: 'Below branch' },
-    ],
-    desc: 'Whether branch labels appear above or below the branch.',
-  },
-  {
-    key: 'branchLabelFontSize',
-    label: 'Branch label font size (px)',
-    group: 'Branch labels',
-    type: 'number',
-    min: 6, max: 48, step: 1,
-    desc: 'Font size for branch labels.',
-  },
-  {
-    key: 'branchLabelColourBy',
-    label: 'Branch label colour-by annotation',
-    group: 'Branch labels',
-    type: 'text',
-    placeholder: 'e.g. bootstrap',
-    desc: 'Annotation key to colour branch labels by category/value. Leave blank for default label colour.',
-  },
-
-  // ── Shapes ──────────────────────────────────────────────────────────────
-  {
-    key: 'tipShapeSize',
-    label: 'Tip shape size (px)',
-    group: 'Shapes',
-    type: 'number',
-    min: 0, max: 30, step: 1,
-    desc: 'Size of tip markers.',
-  },
-  {
-    key: 'nodeShapeSize',
-    label: 'Node shape size (px)',
-    group: 'Shapes',
-    type: 'number',
-    min: 0, max: 30, step: 1,
-    desc: 'Size of internal node markers.',
-  },
-
-  // ── Branch shapes ───────────────────────────────────────────────────────
-  {
-    key: 'branchShape',
-    label: 'Branch shape',
-    group: 'Branch shapes',
-    type: 'select',
-    options: [
-      { value: 'off',       label: 'Off (default)' },
-      { value: 'rectangle', label: 'Rectangle' },
-      { value: 'ellipse',   label: 'Ellipse' },
-      { value: 'mutation-rectangle', label: 'Mutations (Rectangle)' },
-      { value: 'mutation-ellipse',   label: 'Mutations (Ellipse)' },
-    ],
-    desc: 'Shape type to draw on branches. Shapes can represent metadata values or counts. The Mutations options draw one shape per mutation of the mutation annotation named in branchShapeCountBy.',
-  },
-  {
-    key: 'branchShapeHeightPct',
-    label: 'Branch shape height (%)',
-    group: 'Branch shapes',
-    type: 'number',
-    min: 0, max: 100, step: 1,
-    desc: 'Height of shapes as a percentage of the branch length (0–100).',
-  },
-  {
-    key: 'branchShapeWidth',
-    label: 'Branch shape width (factor)',
-    group: 'Branch shapes',
-    type: 'number',
-    min: 0.05, max: 5.0, step: 0.1,
-    desc: 'Width of shapes as a multiple of their height (0.05–5.0). Midpoint (1.0) gives square shapes.',
-  },
-  {
-    key: 'branchShapeAlign',
-    label: 'Branch shape alignment',
-    group: 'Branch shapes',
-    type: 'select',
-    options: [
-      { value: 'left',   label: 'Left' },
-      { value: 'center', label: 'Center (default)' },
-      { value: 'right',  label: 'Right' },
-    ],
-    desc: 'Horizontal alignment of shapes along the branch.',
-  },
-  {
-    key: 'branchShapeSpacing',
-    label: 'Branch shape spacing (px)',
-    group: 'Branch shapes',
-    type: 'number',
-    min: 0, max: 20, step: 1,
-    desc: 'Gap between adjacent shapes (pixels).',
-  },
-  {
-    key: 'branchShapeColor',
-    label: 'Branch shape colour',
-    group: 'Branch shapes',
-    type: 'text',
-    placeholder: 'e.g. #aaaaaa',
-    desc: 'Default fill colour for branch shapes (CSS colour string).',
-  },
-  {
-    key: 'branchShapeColourBy',
-    label: 'Branch shape colour-by annotation',
-    group: 'Branch shapes',
-    type: 'text',
-    placeholder: 'e.g. country',
-    desc: 'Annotation key to colour shapes by category. Leave blank for default colour.',
-  },
-  {
-    key: 'branchShapeCountBy',
-    label: 'Branch shape count-by annotation',
-    group: 'Branch shapes',
-    type: 'text',
-    placeholder: 'e.g. count',
-    desc: 'Integer annotation or array of discrete values controlling shapes per branch. Arrays draw one labelled shape per element. Leave blank for one shape per branch.',
-  },
-  {
-    key: 'branchShapeHalo',
-    label: 'Branch shape halo (px)',
-    group: 'Branch shapes',
-    type: 'number',
-    min: 0, max: 20, step: 1,
-    desc: 'Halo (outline) size around shapes in pixels. Use 0 for no halo.',
-  },
-  {
-    key: 'branchShapeHaloColor',
-    label: 'Branch shape halo colour',
-    group: 'Branch shapes',
-    type: 'text',
-    placeholder: 'e.g. #ffffff',
-    desc: 'Colour for the shape halo (CSS colour string).',
-  },
-  {
-    key: 'branchShapesFilter',
-    label: 'Branch shape filter',
-    group: 'Branch shapes',
-    type: 'text',
-    placeholder: 'e.g. my-filter',
-    desc: 'Optional filter ID to restrict which branches display shapes. Leave blank to show on all branches.',
-  },
-  {
-    key: 'branchShapesExtra',
-    label: 'Extra branch shapes',
-    group: 'Branch shapes',
-    type: 'text',
-    desc: 'Internal array for extra shape rows 2–4 (typically edited via UI).',
-  },
-  {
-    key: 'branchShape2Color',
-    label: 'Branch shape 2 colour',
-    group: 'Branch shapes',
-    type: 'text',
-    placeholder: 'e.g. #aaaaaa',
-    desc: 'Fill colour for the second branch shape row.',
-  },
-  {
-    key: 'branchShape3Color',
-    label: 'Branch shape 3 colour',
-    group: 'Branch shapes',
-    type: 'text',
-    placeholder: 'e.g. #aaaaaa',
-    desc: 'Fill colour for the third branch shape row.',
-  },
-  {
-    key: 'branchShape4Color',
-    label: 'Branch shape 4 colour',
-    group: 'Branch shapes',
-    type: 'text',
-    placeholder: 'e.g. #aaaaaa',
-    desc: 'Fill colour for the fourth branch shape row.',
-  },
-
-  // ── Axis ────────────────────────────────────────────────────────────────
-  {
-    key: 'axisShow',
-    label: 'Axis',
-    group: 'Axis',
-    type: 'select',
-    options: [
-      { value: 'off',     label: 'Off' },
-      { value: 'forward', label: 'Forward / divergence (default)' },
-      { value: 'reverse', label: 'Reverse (from tips)' },
-      { value: 'time',    label: 'Time (requires date annotation)' },
-    ],
-    desc: 'Axis display mode.',
-  },
-  {
-    key: 'axisDateAnnotation',
-    label: 'Axis date annotation key',
-    group: 'Axis',
-    type: 'text',
-    placeholder: 'e.g. date',
-    desc: 'Annotation key for calendar dates used when axisShow = "time".',
-  },
-
-  // ── Node bars ───────────────────────────────────────────────────────────
-  {
-    key: 'nodeBarsEnabled',
-    label: 'Node bars (HPD / KDE)',
-    group: 'Node bars',
-    type: 'select',
-    options: [
-      { value: 'off', label: 'Off (default)' },
-      { value: 'on',  label: 'On' },
-    ],
-    desc: 'Show BEAST height node bars (HPD intervals or KDE curves).',
-  },
-
-  // ── Theme ────────────────────────────────────────────────────────────────
-  {
-    key: 'selectedTheme',
-    label: 'Theme',
-    group: 'Theme',
-    type: 'select',
-    // Derived from BUILT_IN_THEMES (exported above) at schema build time
-    get options() {
-      // Lazily built so that the BUILT_IN_THEMES export remains the one source
-      return BUILT_IN_THEMES.map(name => ({ value: name, label: name }));
-    },
-    desc: 'Visual colour theme.',
-  },
-
-  // ── Panels ──────────────────────────────────────────────────────────────
-  {
-    key: 'dataTableOpen',
-    label: 'Data table open at startup',
-    group: 'Panels',
-    type: 'boolean',
-    desc: 'Open the Data Table panel automatically on load.',
-  },
-  {
-    key: 'dataTablePinned',
-    label: 'Data table pinned (docked)',
-    group: 'Panels',
-    type: 'boolean',
-    desc: 'Pin (dock) the Data Table panel so it takes up permanent screen space.',
-  },
-  {
-    key: 'rttOpen',
-    label: 'Root-to-tip open at startup',
-    group: 'Panels',
-    type: 'boolean',
-    desc: 'Open the Root-to-Tip panel automatically on load.',
-  },
-  {
-    key: 'rttPinned',
-    label: 'Root-to-tip pinned (docked)',
-    group: 'Panels',
-    type: 'boolean',
-    desc: 'Pin (dock) the RTT panel so it takes up permanent screen space.',
-  },
-  {
-    key: 'paletteOpen',
-    label: 'Settings panel open at startup',
-    group: 'Panels',
-    type: 'boolean',
-    desc: 'Open the Settings sidebar automatically on load.',
+    key: "paletteOpen",
+    label: "Settings panel open at startup",
+    group: "Panels",
+    type: "boolean",
+    desc: "Open the Settings sidebar automatically on load.",
   },
 ];
+
+export const SETTINGS_SCHEMA = [...GENERATED_SETTINGS_SCHEMA, ...OTHER_SETTINGS];

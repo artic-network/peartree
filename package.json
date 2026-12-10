@@ -17,7 +17,8 @@
     "bundle:peartree": "node scripts/build-bundle.mjs --app peartree",
     "docs": "node scripts/markdown-server.mjs",
     "manual": "eleventy --serve",
-    "build:manual": "eleventy"
+    "build:manual": "eleventy",
+    "docs:settings": "node scripts/gen-settings-docs.mjs"
   },
   "devDependencies": {
     "@11ty/eleventy": "^3.1.5",

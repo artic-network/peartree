@@ -204,7 +204,7 @@ Object.entries(groups).forEach(([groupName, entries]) => {
   settingsContainer.appendChild(heading);
 
   entries.forEach(schema => {
-    const defaultVal = DEFAULT_SETTINGS[schema.key];
+    const defaultVal = schema.default ?? DEFAULT_SETTINGS[schema.key];
     const rowId = `s-${schema.key}`;
     const cbId  = `cb-${schema.key}`;
 
@@ -612,7 +612,7 @@ document.getElementById('reset-btn').addEventListener('click', () => {
     const schema = SETTINGS_SCHEMA.find(s => s.key === key);
     const control = document.querySelector(`.setting-control[data-key="${key}"]`);
     if (control && schema) {
-      const def = DEFAULT_SETTINGS[key];
+      const def = schema.default ?? DEFAULT_SETTINGS[key];
       if (schema.type === 'boolean') {
         control.value = String(def);
       } else {

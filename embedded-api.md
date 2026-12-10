@@ -437,7 +437,7 @@ Both `embed()` and `embedFrame()` return a **controller object** that lets you i
 | `temporalRoot(mode?)` | Find and apply the temporal root using least-squares RTT regression. `mode` is `'local'` (optimises position on the current root branch only, default) or `'global'` (searches every branch). No-op when no tip dates are available. |
 | `fitToWindow()` | Fit the entire tree to the visible canvas. |
 | `fitLabels()` | Fit the view so that all tip labels are visible. |
-| `applySettings(settings)` | Apply a partial settings object (same keys as the `settings` option). Only the supplied keys are changed. |
+| `applySettings(settings)` | Apply a partial settings object. Only the supplied keys are changed. Accepts `theme` and every key in [settings-object-reference.md](settings-object-reference.md) that has a palette control; of the annotation selects, `tipLabelShow`, `nodeLabelAnnotation`, `branchLabelAnnotation`, `branchColourBy`, `nodeLabelColourBy` and `branchLabelColourBy`. |
 | `applyTheme(name)` | Apply a named built-in theme, e.g. `'ARTIC'`, `'BEAST'`, or `'Monochrome'`. |
 | `getSettings()` | Return a snapshot of the current settings as a plain object. |
 | `setPanelVisible(panel, visible)` | Show or hide a panel at runtime. `panel` is `'rtt'`, `'dataTable'`, or `'palette'`; `visible` is a boolean. |
@@ -491,7 +491,7 @@ controller.temporalRoot('global');  // search all branches
 controller.temporalRoot('local');   // optimise current root branch only (default)
 
 // Override settings after load
-controller.applySettings({ tipLabelShow: 'names', colourBy: 'none' });
+controller.applySettings({ tipLabelShow: 'name', branchWidth: 2, collapsedCladeShape: 'circle' });
 
 // Switch theme
 controller.applyTheme('BEAST');

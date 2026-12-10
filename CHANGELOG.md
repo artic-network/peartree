@@ -28,6 +28,8 @@
 - **Reset Settings** now also resets the branch label position, and leaves the branch shape halo colour at the theme's value instead of a fixed dark colour, so a reset matches a fresh session.
 - **Reset Settings** now also turns off tip labels 2–4 and resets their layout.
 - **Reset Settings** no longer switches off animations (branch sort, reroot, intro) until the page is reloaded.
+- **Reset Settings** now also resets the collapsed clade settings (shape, position, size-by, max size, span, spacing, opacity), the branch label decimal places, and turns node bars off.
+- **Settings reference** (`settings-object-reference.md`) and the URL-builder page now list every setting and all eight built-in themes; both are generated from the code (`npm run docs:settings`) so they stay in step with it.
 - **Branch shape width** is now kept when the page is reloaded and when settings are read from a tree file; it used to jump to the maximum width.
 - The value shown beside a slider now always matches the slider's actual setting after a theme or saved settings are applied (the node bar fill opacity showed 0.22 while the slider was at 0.2).
 - A user theme's default clade highlight colour is now applied; previously it was ignored.

@@ -1,6 +1,7 @@
 // Consistency checks for the settings table.  Run with:  npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { SETTINGS, LIST_SETTINGS, TABLE_THEME_KEYS, createSettings } from '../peartree/js/settings-table.js';
 import { REQUIRED_THEME_KEYS, DEFAULT_SETTINGS } from '../peartree/js/config.js';
 import { DEFAULT_THEME } from '../peartree/js/themes.js';
@@ -80,4 +81,10 @@ test('list rows: unique keys and ids, defaults of the right length, round-trip',
   assert.deepEqual(rs.nodeBarsExtraWidths, [3, 0, 6]);
   assert.deepEqual(rs.nodeBarsExtraHpdKeys, ['height_95%_HPD', null, null]);
   assert.equal($('node-bars-2-width-value').textContent, '3');
+});
+
+test('the generated settings reference and schema are up to date', () => {
+  // Fails with "Out of date (run npm run docs:settings)" when the table, the
+  // defaults or the palette controls have changed since they were generated.
+  execFileSync(process.execPath, [new URL('./gen-settings-docs.mjs', import.meta.url).pathname, '--check'], { stdio: 'pipe' });
 });
