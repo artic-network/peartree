@@ -5026,8 +5026,9 @@ async function _initCore(root = document) {
       renderer._rttResidualsMap = residualData.residualMap;
       renderer._rttZScoresMap   = residualData.zscoreMap;
       renderer._rttOutliersMap  = residualData.outlierMap;
+      // Last argument: on a time tree the calibrated date applies to internal nodes too.
       injectBuiltinStats(schema, renderer.nodes, renderer.maxX, renderer.maxY,
-                         calibration?.isActive ? calibration : null, residualData);
+                         calibration?.isActive ? calibration : null, residualData, !!graph?.isTimeTree);
       renderer.setAnnotationSchema(schema);
     }
     // filter: 'tips' → onTips, 'nodes' → onNodes, 'all' → no filter,

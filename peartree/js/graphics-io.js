@@ -1208,7 +1208,7 @@ export function buildGraphicSVG(ctx, fullTree = false, transparent = false) {
           }
         }
         // Shape 1 — rendered independently of label text visibility (mirrors canvas pass 3-shapes).
-        if (_svgShape !== 'off' && _svgPassesFilter(renderer._tipShapesFilterId, node)) {
+        if (_svgShape !== 'off' && _svgPassesFilter(renderer._tipLabelsFilterId, node)) {
           const shapeX  = baseX + _svgShML;
           const halfSz  = _svgShSz / 2;
           const sFill   = renderer._tipLabelShapeColourForNode ? renderer._tipLabelShapeColourForNode(node) : ((renderer._tipLabelShapeColourBy && renderer._tipLabelShapeColourScale)

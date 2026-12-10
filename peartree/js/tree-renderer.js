@@ -5367,7 +5367,8 @@ export class TreeRenderer {
       const _hasSc  = !!(_shKey && _shScl);
       const halfSz  = _shSz / 2;
       for (const node of this._vTips) {
-        if (!this._passesFilter(this._tipShapesFilterId, node)) continue;
+        // Label shapes follow the Tip Labels filter, like extra shapes 2–4.
+        if (!this._passesFilter(this._tipLabelsFilterId, node)) continue;
         const sy     = this._wy(node.y);
         const baseX  = alignLabelX ?? (this._wx(node.x) + outlineR);
         const shapeX = baseX + _shML;
