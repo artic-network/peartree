@@ -1187,27 +1187,12 @@ async function _initCore(root = document) {
       selectedTheme:     themeSelect?.value ?? DEFAULT_SETTINGS.selectedTheme,
       defaultTheme:     themeManager?.defaultTheme ?? DEFAULT_SETTINGS.defaultTheme,
       paintColour:      paintColourPickerEl.value,
-      tipColourBy:      tipColourBy.value,
-      nodeColourBy:     nodeColourBy.value,
-      branchColourBy:   branchColourBy?.value ?? '',
-      labelColourBy:    labelColourBy.value,
       annotationPalettes: Object.fromEntries(annotationPalettes),
       annotationPaletteReverses: Object.fromEntries(annotationPaletteReverses),
       annotationScaleModes: Object.fromEntries(annotationScaleModes),
-      legendAnnotation:  legendAnnotEl.value,
-      legendAnnotation2: legend2AnnotEl.value,
-      legendAnnotation3: legend3AnnotEl.value,
-      legendAnnotation4: legend4AnnotEl.value,
-      axisDateAnnotation: axisDateAnnotEl.value,
       introAnimation:     introAnimationSetting,
       disableAnimations:  disableAnimationsSetting,
       animationTipThreshold: animationTipThresholdSetting,
-      tipLabelShow:       tipLabelShow.value,
-      tipLabelShapeColourBy: tipLabelShapeColourBy.value,
-      nodeLabelAnnotation: nodeLabelShowEl.value,
-      nodeLabelColourBy:   nodeLabelColourBy.value,
-      branchLabelAnnotation: branchLabelShowEl.value,
-      branchLabelColourBy:   branchLabelColourBy.value,
       mode:             renderer ? renderer._mode : 'nodes',
       dataTableOpen:       dataTableRenderer?.isOpen()   ?? false,
       dataTablePinned:     dataTableRenderer?.isPinned() ?? false,
@@ -1219,13 +1204,6 @@ async function _initCore(root = document) {
       palettePinned:       !!root.querySelector('#palette-panel')?.classList.contains('pinned'),
       cladeHighlights:             renderer?.getCladeHighlightsData() ?? [],
       filters:                     filterManager ? JSON.stringify([...filterManager.getAll().values()]) : '[]',
-      nodeBarsFilter:              nodeBarsFilterEl?.value     || null,
-      nodeLabelsFilter:            nodeLabelsFilterEl?.value   || null,
-      branchLabelsFilter:          branchLabelsFilterEl?.value || null,
-      branchShapesFilter:          branchShapesFilterEl?.value || null,
-      tipLabelsFilter:             tipLabelsFilterEl?.value    || null,
-      nodeShapesFilter:            nodeShapesFilterEl?.value   || null,
-      tipShapesFilter:             tipShapesFilterEl?.value    || null,
     };
     if (!themeOnly) return full;
     // Theme snapshot: every theme key, wherever it is listed above, so a stored
@@ -1625,7 +1603,6 @@ async function _initCore(root = document) {
   function _buildRendererSettings() {
     return {
       ...settings.rendererSettings(),
-      branchColourBy:   branchColourBy?.value || null,
       rootStubLength:   parseFloat(DEFAULT_SETTINGS.rootStubLength),
       nodeBarsEnabled:    nodeBarsShowEl.value !== 'off',
       nodeBarsHpdKey:     nodeBarsShowEl.value !== 'off' ? nodeBarsShowEl.value : null,
@@ -1638,20 +1615,11 @@ async function _initCore(root = document) {
       tipLabelAnnotation: _isTipNameValue(tipLabelShow.value) ? null
                         : tipLabelShow.value === 'off'   ? null
                         : tipLabelShow.value,
-      nodeLabelAnnotation: nodeLabelShowEl.value || null,
-      branchLabelAnnotation: branchLabelShowEl.value || null,
       calCalibration:      calibration?.isActive ? calibration : null,
       introAnimation:      introAnimationSetting,
       disableAnimations:   disableAnimationsSetting,
       animationTipThreshold: animationTipThresholdSetting,
       _filterDefinitions:          filterManager?.getAll() ?? new Map(),
-      nodeBarsFilter:              nodeBarsFilterEl?.value     || null,
-      nodeLabelsFilter:            nodeLabelsFilterEl?.value   || null,
-      branchLabelsFilter:          branchLabelsFilterEl?.value || null,
-      branchShapesFilter:          branchShapesFilterEl?.value || null,
-      tipLabelsFilter:             tipLabelsFilterEl?.value    || null,
-      nodeShapesFilter:            nodeShapesFilterEl?.value   || null,
-      tipShapesFilter:             tipShapesFilterEl?.value    || null,
     };
   }
 
@@ -2758,17 +2726,7 @@ async function _initCore(root = document) {
     filterControl?.setNamedFilters(filterMap);
   }
 
-  // Wire filter dropdown change events
-  function _onFilterSelectChange() { _applyFilterSelects(); saveSettings(); }
-
-  optionsController.on('node-bars-filter', _onFilterSelectChange);
-  optionsController.on('node-labels-filter', _onFilterSelectChange);
-  optionsController.on('branch-labels-filter', _onFilterSelectChange);
-  optionsController.on('branch-shapes-filter', _onFilterSelectChange);
-  optionsController.on('tip-labels-filter', _onFilterSelectChange);
-  optionsController.on('node-shapes-filter', _onFilterSelectChange);
-  optionsController.on('tip-shapes-filter', _onFilterSelectChange);
-
+  // The filter selects' change handlers are bound from the settings table.
   function _applyFilterSelects() {
     if (!renderer) return;
     renderer.setSettings(_buildRendererSettings());
@@ -6581,6 +6539,7 @@ async function _initCore(root = document) {
         _applyBranchShapeSettings();
       },
       axis:                () => applyAxis(),
+      filterSelects:       () => _applyFilterSelects(),
       axisTicks:           () => applyTickOptions(),
       axisMajorInterval:   () => {
         _updateMinorOptions(axisMajorIntervalEl.value, axisMinorIntervalEl.value);

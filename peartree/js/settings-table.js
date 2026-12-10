@@ -36,6 +36,10 @@
 //   scale     { toControl, fromControl, format }: the control holds a position,
 //             the setting the value it stands for
 //   reset     value Reset Settings uses instead of the DEFAULT_SETTINGS entry
+//   nullable  an empty control is stored as null
+//   deferred  the control's options are filled in later (from a tree's
+//             annotations, or the filter list), so the controller restores and
+//             resets it once they exist; the table only reads it
 //
 // A row with none of set / effect / rtt keeps a hand-written change handler in
 // peartree.js; the table still reads, writes and restores it.
@@ -47,6 +51,7 @@ const select = (key, id, extra) => ({ key, id, kind: 'select', ...extra });
 /** Decimal-places select: '' = automatic. */
 const places = (key, id, extra) => select(key, id, { num: 'intOrNull', ...extra });
 const value = (key, extra)      => ({ key, kind: 'value', ...extra });
+const deferred = (key, id, extra) => select(key, id, { deferred: true, renderer: false, ...extra });
 
 const T   = { theme: true };
 const pct = (v) => v + '%';
@@ -259,6 +264,31 @@ export const SETTINGS = [
   select('rttMajorLabelFormat', 'rtt-major-label', { renderer: false, effect: 'rttCalibration' }),
   select('rttMinorLabelFormat', 'rtt-minor-label', { renderer: false, effect: 'rttCalibration' }),
 
+  // ── Selects filled from the tree's annotations ───────────────────────────
+  deferred('tipColourBy',           'tip-colour-by'),
+  deferred('nodeColourBy',          'node-colour-by'),
+  deferred('branchColourBy',        'branch-colour-by', { renderer: 'branchColourBy', toRenderer: orNull }),
+  deferred('labelColourBy',         'label-colour-by'),
+  deferred('tipLabelShow',          'tip-label-show'),
+  deferred('tipLabelShapeColourBy', 'tip-label-shape-colour-by'),
+  deferred('nodeLabelAnnotation',   'node-label-show',   { renderer: 'nodeLabelAnnotation', toRenderer: orNull }),
+  deferred('nodeLabelColourBy',     'node-label-colour-by'),
+  deferred('branchLabelAnnotation', 'branch-label-show', { renderer: 'branchLabelAnnotation', toRenderer: orNull }),
+  deferred('branchLabelColourBy',   'branch-label-colour-by'),
+  deferred('legendAnnotation',      'legend-annotation'),
+  deferred('legendAnnotation2',     'legend-annotation-2'),
+  deferred('legendAnnotation3',     'legend-annotation-3'),
+  deferred('legendAnnotation4',     'legend-annotation-4'),
+  deferred('axisDateAnnotation',    'axis-date-annotation'),
+
+  // ── Filter selects (filled from the filter list) ──────────────────────────
+  ...[
+    ['nodeBarsFilter', 'node-bars-filter'], ['nodeLabelsFilter', 'node-labels-filter'],
+    ['branchLabelsFilter', 'branch-labels-filter'], ['branchShapesFilter', 'branch-shapes-filter'],
+    ['tipLabelsFilter', 'tip-labels-filter'], ['nodeShapesFilter', 'node-shapes-filter'],
+    ['tipShapesFilter', 'tip-shapes-filter'],
+  ].map(([key, id]) => deferred(key, id, { nullable: true, renderer: key, toRenderer: orNull, effect: 'filterSelects' })),
+
   // ── Selection & Hover ─────────────────────────────────────────────────────
   select('selectedLabelStyle', 'selected-label-style', { theme: true, set: 'setSelectedLabelStyle' }),
   ...marker('selectedTip',  true),
@@ -407,6 +437,7 @@ export function createSettings({ $, rows = SETTINGS, typefaces = TYPEFACE_SETTIN
     const v = el(row)?.value;
     if (row.scale) return String(+row.scale.fromControl(v).toFixed(4));
     if (row.fill != null) return v || row.fill;
+    if (row.nullable) return v || null;
     return row.num === 'intOrNull' ? _toNum(row, v) : v;
   };
   /** The setting as the renderer wants it. */
@@ -540,7 +571,7 @@ export function createSettings({ $, rows = SETTINGS, typefaces = TYPEFACE_SETTIN
     apply(src, { themeOnly = false } = {}) {
       if (!src) return;
       for (const row of rows) {
-        if (themeOnly && !row.theme) continue;
+        if (row.deferred || (themeOnly && !row.theme)) continue;
         let v = src[row.key];
         if (themeOnly && !v && row.inherit) v = src[row.inherit];
         write(row, v);
@@ -557,7 +588,7 @@ export function createSettings({ $, rows = SETTINGS, typefaces = TYPEFACE_SETTIN
      */
     applyDefaults(defaults) {
       for (const row of rows) {
-        if (row.theme || row.kind === 'value') continue;
+        if (row.theme || row.deferred || row.kind === 'value') continue;
         if (row.reset === undefined && !(row.key in defaults)) continue;
         const e = el(row);
         if (e) put(row, e, row.reset ?? defaults[row.key] ?? '');
