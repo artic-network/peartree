@@ -540,7 +540,6 @@ async function _initCore(root = document) {
   const branchLabelTypefaceStyleEl = $('branch-label-typeface-style-select');
   const branchLabelShowEl          = $('branch-label-show');
   const branchLabelDpRowEl         = $('branch-label-dp-row');
-  const branchLabelDpEl            = $('branch-label-decimal-places');
   const branchLabelColourBy        = $('branch-label-colour-by');
   const branchLabelConfigureRow    = $('branch-label-configure-row');
   const tipConfigureRow    = $('tip-configure-row');
@@ -556,13 +555,11 @@ async function _initCore(root = document) {
   const branchShapeDetailEl           = $('branch-shape-detail');
   const branchShapeHeightSlider       = $('branch-shape-height-slider');
   const branchShapeWidthSlider        = $('branch-shape-width-slider');
-  const branchShapeAlignEl            = $('branch-shape-align');
   const branchShapeSpacingSlider      = $('branch-shape-spacing-slider');
   const branchShapeColorEl            = $('branch-shape-color');
   const branchShapeColourByEl         = $('branch-shape-colour-by');
   const branchShapeCountByEl          = $('branch-shape-count-by');
   const branchShapeHaloSlider         = $('branch-shape-halo-slider');
-  const branchShapeHaloColorEl        = $('branch-shape-halo-color');
   const branchShapeConfigureRow       = $('branch-shape-configure-row');
   const branchShapeExtraEls           = [2, 3, 4].map(n => $(`branch-shape-${n}`));
   const branchShapeExtraColors        = [2, 3, 4].map(n => $(`branch-shape-${n}-color`));
@@ -1206,8 +1203,6 @@ async function _initCore(root = document) {
       // Tip shape/size
       // Node shape/size
       // Branch shapes colours
-      branchShapeColor:  branchShapeColorEl.value,
-      branchShapeHaloColor: branchShapeHaloColorEl.value,
       branchShape2Color: branchShapeExtraColors[0]?.value || '#aaaaaa',
       branchShape3Color: branchShapeExtraColors[1]?.value || '#aaaaaa',
       branchShape4Color: branchShapeExtraColors[2]?.value || '#aaaaaa',
@@ -1247,13 +1242,9 @@ async function _initCore(root = document) {
       annotationPaletteReverses: Object.fromEntries(annotationPaletteReverses),
       annotationScaleModes: Object.fromEntries(annotationScaleModes),
       legendAnnotation:  legendAnnotEl.value,
-      legendDecimalPlaces: legendDpEl.value !== '' ? parseInt(legendDpEl.value) : null,
       legendAnnotation2: legend2AnnotEl.value,
-      legendDecimalPlaces2: legend2DpEl.value !== '' ? parseInt(legend2DpEl.value) : null,
       legendAnnotation3: legend3AnnotEl.value,
-      legendDecimalPlaces3: legend3DpEl.value !== '' ? parseInt(legend3DpEl.value) : null,
       legendAnnotation4: legend4AnnotEl.value,
-      legendDecimalPlaces4: legend4DpEl.value !== '' ? parseInt(legend4DpEl.value) : null,
       axisShow:           axisShowEl.value,
       axisDateAnnotation: axisDateAnnotEl.value,
       axisDateFormat:     axisDateFmtEl.value,
@@ -1265,46 +1256,33 @@ async function _initCore(root = document) {
       rttAxisTypefaceStyle:  rttAxisTypefaceStyleEl?.value || '',
       rttMajorInterval:     rttMajorIntervalEl.value,
       rttMinorInterval:     rttMinorIntervalEl.value,
-      nodeBarsEnabled:         nodeBarsShowEl.value,
       nodeBarsExtraEnabled:    nodeBarsExtraShowEls.map(el => el?.value || 'off'),
-      nodeBarsClipTo:          nodeBarsClipToEl?.value || 'off',
       nodeBarsExtraClipTo:     nodeBarsExtraClipToEls.map(el => el?.value || 'off'),
       nodeBarsExtraWidths:     nodeBarsExtraWidthSliders.map(el => el?.value || '6'),
       nodeBarsExtraFillOpacities: nodeBarsExtraFillOpacitySliders.map(el => el?.value || '0.22'),
       nodeBarsExtraStrokeOpacities: nodeBarsExtraStrokeOpacitySliders.map(el => el?.value || '0.55'),
       nodeBarsExtraColors:     nodeBarsExtraColorEls.map(el => el?.value || '#2aa198'),
-      nodeBarsRange:          nodeBarsRangeEl.value,
-      rootStemPct:        rootStemPctSlider.value,
       introAnimation:     introAnimationSetting,
       disableAnimations:  disableAnimationsSetting,
       animationTipThreshold: animationTipThresholdSetting,
       tipLabelShow:       tipLabelShow.value,
       tipLabelsExtra:     [tipLabel2ShowEl.value, tipLabel3ShowEl.value, tipLabel4ShowEl.value],
       tipLabelsExtraLayouts: [tipLabel2LayoutEl.value, tipLabel3LayoutEl.value, tipLabel4LayoutEl.value],
-      tipLabelDecimalPlaces:  tipLabelDpEl.value !== '' ? parseInt(tipLabelDpEl.value) : null,
       tipLabelShapeColourBy: tipLabelShapeColourBy.value,
       tipLabelShapesExtra:        tipLabelShapeExtraEls.map(e => e.value),
       tipLabelShapeExtraColourBys: tipLabelShapeExtraColourBys.map(e => e.value),
       branchShape:                 branchShapeEl?.value || 'off',
-      branchShapeHeightPct:        branchShapeHeightSlider?.value ?? DEFAULT_SETTINGS.branchShapeHeightPct,
       branchShapeWidth:            branchShapeWidthSlider?.value ?? DEFAULT_SETTINGS.branchShapeWidth,
-      branchShapeAlign:            branchShapeAlignEl?.value || DEFAULT_SETTINGS.branchShapeAlign,
-      branchShapeSpacing:          branchShapeSpacingSlider?.value ?? DEFAULT_SETTINGS.branchShapeSpacing,
-      branchShapeColor:            branchShapeColorEl?.value || '#aaaaaa',
       branchShapeColourBy:         branchShapeColourByEl?.value ?? '',
       branchShapeCountBy:          branchShapeCountByEl?.value || '',
-      branchShapeHalo:             branchShapeHaloSlider?.value ?? DEFAULT_SETTINGS.branchShapeHalo,
-      branchShapeHaloColor:        branchShapeHaloColorEl?.value || '#02292e',
       branchShapesExtra:           branchShapeExtraEls.map(e => e?.value || 'off'),
       branchShapesExtraColors:     branchShapeExtraColors.map(e => e?.value || '#aaaaaa'),
       branchShapesExtraColourBys:  branchShapeExtraColourBys.map(e => e?.value ?? ''),
       branchShapesExtraCountBys:   branchShapeExtraCountBys.map(e => e?.value || ''),
       nodeLabelAnnotation: nodeLabelShowEl.value,
       nodeLabelColourBy:   nodeLabelColourBy.value,
-      nodeLabelDecimalPlaces: nodeLabelDpEl.value !== '' ? parseInt(nodeLabelDpEl.value) : null,
       branchLabelAnnotation: branchLabelShowEl.value,
       branchLabelColourBy:   branchLabelColourBy.value,
-      branchLabelDecimalPlaces: branchLabelDpEl.value !== '' ? parseInt(branchLabelDpEl.value) : null,
       mode:             renderer ? renderer._mode : 'nodes',
       dataTableOpen:       dataTableRenderer?.isOpen()   ?? false,
       dataTablePinned:     dataTableRenderer?.isPinned() ?? false,
@@ -1481,27 +1459,12 @@ async function _initCore(root = document) {
       s.tipLabelShapeExtraColourBys.forEach((v, i) => { if (tipLabelShapeExtraColourBys[i]) tipLabelShapeExtraColourBys[i].value = v; });
     }
     if (branchShapeEl && s.branchShape) _setBranchShapeValue(branchShapeEl, s.branchShape);
-    if (branchShapeHeightSlider && s.branchShapeHeightPct != null) {
-      branchShapeHeightSlider.value = s.branchShapeHeightPct;
-      $('branch-shape-height-value').textContent = s.branchShapeHeightPct;
-    }
     if (branchShapeWidthSlider && s.branchShapeWidth != null) {
       branchShapeWidthSlider.value = _branchShapeWidthToSlider(s.branchShapeWidth);
       $('branch-shape-width-value').textContent = _formatBranchShapeWidth(s.branchShapeWidth);
     }
-    if (branchShapeAlignEl && s.branchShapeAlign) branchShapeAlignEl.value = s.branchShapeAlign;
-    if (branchShapeSpacingSlider && s.branchShapeSpacing != null) {
-      branchShapeSpacingSlider.value = s.branchShapeSpacing;
-      $('branch-shape-spacing-value').textContent = s.branchShapeSpacing;
-    }
-    if (branchShapeColorEl && s.branchShapeColor) branchShapeColorEl.value = s.branchShapeColor;
     if (branchShapeColourByEl && s.branchShapeColourBy != null) branchShapeColourByEl.value = s.branchShapeColourBy;
     if (branchShapeCountByEl && s.branchShapeCountBy != null) branchShapeCountByEl.value = s.branchShapeCountBy;
-    if (branchShapeHaloSlider && s.branchShapeHalo != null) {
-      branchShapeHaloSlider.value = s.branchShapeHalo;
-      $('branch-shape-halo-value').textContent = s.branchShapeHalo;
-    }
-    if (branchShapeHaloColorEl && s.branchShapeHaloColor) branchShapeHaloColorEl.value = s.branchShapeHaloColor;
     if (Array.isArray(s.branchShapesExtra)) {
       s.branchShapesExtra.forEach((v, i) => { if (branchShapeExtraEls[i]) _setBranchShapeValue(branchShapeExtraEls[i], v); });
     }
@@ -1527,24 +1490,18 @@ async function _initCore(root = document) {
     }
     // RTT chart appearance — these are theme keys set by applyTheme(); must be
     // re-applied here so that saved/init values win over the theme defaults.
-    if (s.legendDecimalPlaces != null && legendDpEl) legendDpEl.value = String(s.legendDecimalPlaces);
     if (s.legendTypefaceKey)     legendTypefaceEl.value = s.legendTypefaceKey;
     else if (s.legendFontFamily) legendTypefaceEl.value = s.legendFontFamily; // bwc
     if (legendTypefaceStyleEl) {
       _populateStyleSelect(legendTypefaceEl?.value || fontFamilyEl.value, legendTypefaceStyleEl, s.legendTypefaceStyle ?? s.legendFontStyle, true);
     }
-    if (s.legendDecimalPlaces2 != null && legend2DpEl) legend2DpEl.value = String(s.legendDecimalPlaces2);
-    if (s.legendDecimalPlaces3 != null && legend3DpEl) legend3DpEl.value = String(s.legendDecimalPlaces3);
-    if (s.legendDecimalPlaces4 != null && legend4DpEl) legend4DpEl.value = String(s.legendDecimalPlaces4);
     // Note: legendAnnotation2/3/4 are annotation-dependent and restored later in loadTree.
     // Node bars settings
-    if (s.nodeBarsEnabled)  nodeBarsShowEl.value  = s.nodeBarsEnabled;
     if (Array.isArray(s.nodeBarsExtraEnabled)) {
       nodeBarsExtraShowEls.forEach((el, i) => {
         if (el && s.nodeBarsExtraEnabled[i]) el.value = s.nodeBarsExtraEnabled[i];
       });
     }
-    if (s.nodeBarsClipTo) nodeBarsClipToEl.value = s.nodeBarsClipTo;
     if (Array.isArray(s.nodeBarsExtraClipTo)) {
       nodeBarsExtraClipToEls.forEach((el, i) => {
         if (el && s.nodeBarsExtraClipTo[i]) el.value = s.nodeBarsExtraClipTo[i];
@@ -1585,12 +1542,7 @@ async function _initCore(root = document) {
         }
       });
     }
-    if (s.nodeBarsRange)  nodeBarsRangeEl.value  = s.nodeBarsRange;
     _syncCollapsedShapeRows();
-    if (s.rootStemPct != null) {
-      rootStemPctSlider.value = s.rootStemPct;
-      $('root-stem-pct-value').textContent = s.rootStemPct + '%';
-    }
     if (s.introAnimation != null) {
       introAnimationSetting = s.introAnimation;
     }
@@ -1616,9 +1568,6 @@ async function _initCore(root = document) {
         if (el && s.tipLabelsExtraLayouts[i]) el.value = s.tipLabelsExtraLayouts[i];
       });
     }
-    if (s.tipLabelDecimalPlaces  != null && tipLabelDpEl)  tipLabelDpEl.value  = String(s.tipLabelDecimalPlaces);
-    if (s.nodeLabelDecimalPlaces != null && nodeLabelDpEl) nodeLabelDpEl.value = String(s.nodeLabelDecimalPlaces);
-    if (s.branchLabelDecimalPlaces != null && branchLabelDpEl) branchLabelDpEl.value = String(s.branchLabelDecimalPlaces);
     if (s.paintColour) paintColourPickerEl.value = s.paintColour;
     // Set themeSelect to the stored theme name (or 'custom' if not known).
     const themeName = s.theme && themeManager.registry.has(s.theme) ? s.theme : ('custom');
@@ -1669,12 +1618,8 @@ async function _initCore(root = document) {
     tipLabelControlsEl.style.display = '';
     legendAnnotEl.value      = '';
     legend2AnnotEl.value     = '';
-    if (legend2DpEl) legend2DpEl.value = '';
     legend3AnnotEl.value     = '';
-    if (legend3DpEl) legend3DpEl.value = '';
     legend4AnnotEl.value     = '';
-    if (legendDpEl) legendDpEl.value = '';
-    if (legend4DpEl) legend4DpEl.value = '';
     // legendTextColor is set by applyTheme(defaultTheme) above — do not override with a hardcoded default.
     axisShowEl.value         = DEFAULT_SETTINGS.axisShow;
     // Calibrate (axisDateAnnotation) is tree-specific / auto-set — not reset here.
@@ -1695,15 +1640,12 @@ async function _initCore(root = document) {
     // RTT date/interval controls — visual RTT appearance is set by applyTheme(defaultTheme) above.
     rttMajorIntervalEl.value = DEFAULT_SETTINGS.rttMajorInterval;
     _updateRttMinorOptions(DEFAULT_SETTINGS.rttMajorInterval, DEFAULT_SETTINGS.rttMinorInterval);
-    nodeBarsShowEl.value  = DEFAULT_SETTINGS.nodeBarsEnabled;
     nodeBarsExtraShowEls.forEach((el, i) => {
       if (el) el.value = DEFAULT_SETTINGS.nodeBarsExtraEnabled?.[i] ?? 'off';
     });
-    if (nodeBarsClipToEl) nodeBarsClipToEl.value = DEFAULT_SETTINGS.nodeBarsClipTo ?? 'off';
     nodeBarsExtraClipToEls.forEach((el, i) => {
       if (el) el.value = DEFAULT_SETTINGS.nodeBarsExtraClipTo?.[i] ?? 'off';
     });
-    nodeBarsRangeEl.value  = DEFAULT_SETTINGS.nodeBarsRange;
     nodeBarsExtraWidthSliders.forEach((el, i) => {
       const v = DEFAULT_SETTINGS.nodeBarsExtraWidths?.[i] ?? '6';
       if (el) el.value = v;
@@ -1725,8 +1667,6 @@ async function _initCore(root = document) {
       const out = $(`node-bars-${i + 2}-stroke-opacity-value`);
       if (out) out.textContent = v;
     });
-    rootStemPctSlider.value = DEFAULT_SETTINGS.rootStemPct ?? '0';
-    $('root-stem-pct-value').textContent = (DEFAULT_SETTINGS.rootStemPct ?? '0') + '%';
     nodeLabelShowEl.value     = DEFAULT_SETTINGS.nodeLabelAnnotation;
     branchLabelShowEl.value   = DEFAULT_SETTINGS.branchLabelAnnotation;
     if (nodeLabelColourBy)   nodeLabelColourBy.value   = '';
@@ -1740,27 +1680,12 @@ async function _initCore(root = document) {
     tipLabelShapeExtraEls.forEach(e => { e.value = 'off'; });
     tipLabelShapeExtraColourBys.forEach(e => { e.value = ''; });
     if (branchShapeEl) branchShapeEl.value = DEFAULT_SETTINGS.branchShape;
-    if (branchShapeHeightSlider) {
-      branchShapeHeightSlider.value = DEFAULT_SETTINGS.branchShapeHeightPct;
-      $('branch-shape-height-value').textContent = DEFAULT_SETTINGS.branchShapeHeightPct;
-    }
     if (branchShapeWidthSlider) {
       branchShapeWidthSlider.value = _branchShapeWidthToSlider(DEFAULT_SETTINGS.branchShapeWidth);
       $('branch-shape-width-value').textContent = _formatBranchShapeWidth(DEFAULT_SETTINGS.branchShapeWidth);
     }
-    if (branchShapeAlignEl) branchShapeAlignEl.value = DEFAULT_SETTINGS.branchShapeAlign;
-    if (branchShapeSpacingSlider) {
-      branchShapeSpacingSlider.value = DEFAULT_SETTINGS.branchShapeSpacing;
-      $('branch-shape-spacing-value').textContent = DEFAULT_SETTINGS.branchShapeSpacing;
-    }
-    if (branchShapeColorEl) branchShapeColorEl.value = DEFAULT_SETTINGS.branchShapeColor;
     if (branchShapeColourByEl) branchShapeColourByEl.value = '';
     if (branchShapeCountByEl) branchShapeCountByEl.value = DEFAULT_SETTINGS.branchShapeCountBy;
-    if (branchShapeHaloSlider) {
-      branchShapeHaloSlider.value = DEFAULT_SETTINGS.branchShapeHalo;
-      $('branch-shape-halo-value').textContent = DEFAULT_SETTINGS.branchShapeHalo;
-    }
-    if (branchShapeHaloColorEl) branchShapeHaloColorEl.value = DEFAULT_SETTINGS.branchShapeHaloColor;
     branchShapeExtraEls.forEach(e => { if (e) e.value = 'off'; });
     branchShapeExtraColors.forEach((e, i) => { if (e) e.value = DEFAULT_SETTINGS.branchShapesExtraColors?.[i] || '#aaaaaa'; });
     branchShapeExtraColourBys.forEach(e => { if (e) e.value = ''; });
@@ -1965,7 +1890,6 @@ async function _initCore(root = document) {
       ...settings.rendererSettings(),
       branchColourBy:   branchColourBy?.value || null,
       rootStubLength:   parseFloat(DEFAULT_SETTINGS.rootStubLength),
-      rootStemPct:      parseFloat(rootStemPctSlider.value),
       nodeBarsEnabled:    nodeBarsShowEl.value !== 'off',
       nodeBarsHpdKey:     nodeBarsShowEl.value !== 'off' ? nodeBarsShowEl.value : null,
       nodeBarsExtraHpdKeys: nodeBarsExtraShowEls.map(el => (el?.value && el.value !== 'off') ? el.value : null),
@@ -1987,18 +1911,11 @@ async function _initCore(root = document) {
       tipLabelAnnotation: _isTipNameValue(tipLabelShow.value) ? null
                         : tipLabelShow.value === 'off'   ? null
                         : tipLabelShow.value,
-      tipLabelDecimalPlaces:  tipLabelDpEl.value !== '' ? parseInt(tipLabelDpEl.value) : null,
       tipLabelShapesExtra:      tipLabelShapeExtraEls.map(e => e.value),
       branchShape:              branchShapeEl?.value || 'off',
-      branchShapeHeightPct:     parseInt(branchShapeHeightSlider?.value ?? DEFAULT_SETTINGS.branchShapeHeightPct),
       branchShapeWidth:         _branchShapeWidthFromSlider(branchShapeWidthSlider?.value ?? 50),
-      branchShapeAlign:         branchShapeAlignEl?.value || DEFAULT_SETTINGS.branchShapeAlign,
-      branchShapeSpacing:       parseInt(branchShapeSpacingSlider?.value ?? DEFAULT_SETTINGS.branchShapeSpacing),
-      branchShapeColor:         branchShapeColorEl?.value || '#aaaaaa',
       branchShapeColourBy:      branchShapeColourByEl?.value || null,
       branchShapeCountBy:       branchShapeCountByEl?.value || null,
-      branchShapeHalo:          parseInt(branchShapeHaloSlider?.value ?? DEFAULT_SETTINGS.branchShapeHalo),
-      branchShapeHaloColor:     branchShapeHaloColorEl?.value || '#02292e',
       branchShapesExtra:        branchShapeExtraEls.map(e => e?.value || 'off'),
       branchShapesExtraColors:  branchShapeExtraColors.map(e => e?.value || '#aaaaaa'),
       branchShapesExtraColourBys: branchShapeExtraColourBys.map(e => e?.value || null),
@@ -2008,11 +1925,9 @@ async function _initCore(root = document) {
       nodeLabelAnnotation: nodeLabelShowEl.value || null,
       nodeLabelTypefaceKey:   nodeLabelTypefaceEl?.value   || null,
       nodeLabelTypefaceStyle: nodeLabelTypefaceStyleEl?.value || null,
-      nodeLabelDecimalPlaces: nodeLabelDpEl.value !== '' ? parseInt(nodeLabelDpEl.value) : null,
       branchLabelAnnotation: branchLabelShowEl.value || null,
       branchLabelTypefaceKey:   branchLabelTypefaceEl?.value   || null,
       branchLabelTypefaceStyle: branchLabelTypefaceStyleEl?.value || null,
-      branchLabelDecimalPlaces: branchLabelDpEl.value !== '' ? parseInt(branchLabelDpEl.value) : null,
       calCalibration:      calibration?.isActive ? calibration : null,
       calDateFormat:       axisDateFmtEl.value,
       introAnimation:      introAnimationSetting,
@@ -2133,8 +2048,6 @@ async function _initCore(root = document) {
     // Collapsed clade typeface (now a theme property)
     if (collapsedCladeTypefaceEl) collapsedCladeTypefaceEl.value = t.collapsedCladeTypefaceKey || '';
     _populateStyleSelect(collapsedCladeTypefaceEl?.value || fontFamilyEl.value, collapsedCladeTypefaceStyleEl, t.collapsedCladeTypefaceStyle || '', true);
-    if (branchShapeColorEl) branchShapeColorEl.value = t.branchShapeColor || '#aaaaaa';
-    if (branchShapeHaloColorEl) branchShapeHaloColorEl.value = t.branchShapeHaloColor || '#02292e';
     if (branchShapeExtraColors[0]) branchShapeExtraColors[0].value = t.branchShape2Color || '#aaaaaa';
     if (branchShapeExtraColors[1]) branchShapeExtraColors[1].value = t.branchShape3Color || '#aaaaaa';
     if (branchShapeExtraColors[2]) branchShapeExtraColors[2].value = t.branchShape4Color || '#aaaaaa';
@@ -7063,6 +6976,7 @@ async function _initCore(root = document) {
       collapsedRelayout:   () => _relayoutCollapsedSpan(),
       cladeHighlightStyle: (row, v) => renderer?.setCladeHighlightStyle({ [row.key]: v }),
       nodeBars:            () => applyNodeBars(),
+      branchShape:         () => _applyBranchShapeSettings({ markTheme: true }),
       legend:              () => applyLegend(),
       axisStyle:           () => applyAxisStyle(),
       rttCalibration:      () => rttChart?.notifyCalibrationChange?.(),
@@ -7156,21 +7070,6 @@ async function _initCore(root = document) {
   optionsController.on('tip-label4-layout', () => {
     renderer?.setSettings(_buildRendererSettings());
     saveSettings();
-  });
-
-  optionsController.on('tip-label-decimal-places', () => {
-    renderer?.setSettings(_buildRendererSettings());
-    saveSettings();
-  });
-
-  optionsController.on('node-label-decimal-places', () => {
-    renderer?.setSettings(_buildRendererSettings());
-    saveSettings(); _markCustomTheme();
-  });
-
-  optionsController.on('branch-label-decimal-places', () => {
-    renderer?.setSettings(_buildRendererSettings());
-    saveSettings(); _markCustomTheme();
   });
 
   optionsController.on('branch-label-show', () => {
@@ -7363,33 +7262,9 @@ async function _initCore(root = document) {
     _onBranchShapeModeChange(0, { fromMutationSelect: true });
     _applyBranchShapeSettings();
   });
-  optionsController.on('branch-shape-height-slider', ({ type }) => {
-    if (type !== 'input') return;
-    $('branch-shape-height-value').textContent = branchShapeHeightSlider.value;
-    _applyBranchShapeSettings({ markTheme: true });
-  });
   optionsController.on('branch-shape-width-slider', ({ type }) => {
     if (type !== 'input') return;
     $('branch-shape-width-value').textContent = _formatBranchShapeWidth(_branchShapeWidthFromSlider(branchShapeWidthSlider.value));
-    _applyBranchShapeSettings({ markTheme: true });
-  });
-  optionsController.on('branch-shape-align', () => _applyBranchShapeSettings({ markTheme: true }));
-  optionsController.on('branch-shape-spacing-slider', ({ type }) => {
-    if (type !== 'input') return;
-    $('branch-shape-spacing-value').textContent = branchShapeSpacingSlider.value;
-    _applyBranchShapeSettings({ markTheme: true });
-  });
-  optionsController.on('branch-shape-color', ({ type }) => {
-    if (type !== 'input') return;
-    _applyBranchShapeSettings({ markTheme: true });
-  });
-  optionsController.on('branch-shape-halo-slider', ({ type }) => {
-    if (type !== 'input') return;
-    $('branch-shape-halo-value').textContent = branchShapeHaloSlider.value;
-    _applyBranchShapeSettings({ markTheme: true });
-  });
-  optionsController.on('branch-shape-halo-color', ({ type }) => {
-    if (type !== 'input') return;
     _applyBranchShapeSettings({ markTheme: true });
   });
   optionsController.on('branch-shape-colour-by', () => {
@@ -7536,10 +7411,6 @@ async function _initCore(root = document) {
     optionsVisibility.evaluate();
     applyLegend();
   });
-  optionsController.on('legend-decimal-places', applyLegend);
-  optionsController.on('legend2-decimal-places', applyLegend);
-  optionsController.on('legend3-decimal-places', applyLegend);
-  optionsController.on('legend4-decimal-places', applyLegend);
 
   optionsController.on('legend-configure-btn', ({ type }) => {
     if (type !== 'click') return;
@@ -7876,11 +7747,9 @@ async function _initCore(root = document) {
     _syncControlVisibility();
   }
 
-  optionsController.on('node-bars-show', applyNodeBars);
   ['node-bars-show-2', 'node-bars-show-3', 'node-bars-show-4'].forEach(id => {
     optionsController.on(id, applyNodeBars);
   });
-  optionsController.on('node-bars-clip-to', applyNodeBars);
   ['node-bars-2-clip-to', 'node-bars-3-clip-to', 'node-bars-4-clip-to'].forEach(id => {
     optionsController.on(id, applyNodeBars);
   });
@@ -7915,7 +7784,6 @@ async function _initCore(root = document) {
       applyNodeBars();
     });
   });
-  optionsController.on('node-bars-range', applyNodeBars);
 
   /** True when Spacing is in effect (a non-zero value with a circle / square / triangle shape). */
   function _collapsedSpacingOn() {

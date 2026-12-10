@@ -13,6 +13,8 @@
 //               value — held in memory only (set by themes and saved settings)
 //   theme     true when the key is part of a theme
 //   num       'int' | 'float' — how the control's string becomes a number;
+//             'intOrNull' — an integer, or null when the control is empty
+//             (such a setting is also saved as a number or null);
 //             omitted = passed on as a string
 //   renderer  key in the TreeRenderer settings object (default: same as `key`;
 //             false = not a renderer setting)
@@ -34,6 +36,8 @@ const color = (key, id, extra)  => ({ key, id, kind: 'color', ...extra });
 const range = (key, id, extra)  => ({ key, id, kind: 'range', num: 'float', ...extra });
 const irange = (key, id, extra) => range(key, id, { num: 'int', ...extra });
 const select = (key, id, extra) => ({ key, id, kind: 'select', ...extra });
+/** Decimal-places select: '' = automatic. */
+const places = (key, id, extra) => select(key, id, { num: 'intOrNull', ...extra });
 const value = (key, extra)      => ({ key, kind: 'value', ...extra });
 
 const T   = { theme: true };
@@ -64,6 +68,7 @@ const marker = (p, rtt) => {
 export const SETTINGS = [
   // ── Tree and branches ─────────────────────────────────────────────────────
   color('canvasBgColor', 'canvas-bg-color', { ...T, renderer: 'bgColor' }),
+  range('rootStemPct',   'root-stem-pct-slider', { label: pct }),
   color('branchColor',   'branch-color',    { ...T, set: 'setBranchColor' }),
   range('branchWidth',   'branch-width-slider', { ...T, set: 'setBranchWidth' }),
   range('elbowRadius',   'elbow-radius-slider', T),
@@ -73,6 +78,7 @@ export const SETTINGS = [
   color('tipLabelColor',     'label-color',      { ...T, set: 'setLabelColor' }),
   select('tipLabelAlign',    'tip-label-align',  { set: 'setTipLabelAlign' }),
   irange('tipLabelSpacing',  'tip-label-spacing-slider', { set: 'setTipLabelSpacing', marks: true }),
+  places('tipLabelDecimalPlaces', 'tip-label-decimal-places', { effect: 'rendererSettings' }),
 
   // ── Tip-label shapes ──────────────────────────────────────────────────────
   select('tipLabelShape',           'tip-label-shape'),
@@ -96,14 +102,32 @@ export const SETTINGS = [
   irange('nodeLabelFontSize', 'node-label-font-size-slider', { ...T, set: 'setNodeLabelFontSize' }),
   color('nodeLabelColor',     'node-label-color',            { ...T, set: 'setNodeLabelColor' }),
   irange('nodeLabelSpacing',  'node-label-spacing-slider',   { ...T, set: 'setNodeLabelSpacing' }),
+  places('nodeLabelDecimalPlaces', 'node-label-decimal-places', { effect: 'rendererSettings', marks: true }),
 
   // ── Branch labels ─────────────────────────────────────────────────────────
   select('branchLabelPosition', 'branch-label-position',         { set: 'setBranchLabelPosition', marks: true }),
   irange('branchLabelFontSize', 'branch-label-font-size-slider', { ...T, set: 'setBranchLabelFontSize' }),
   color('branchLabelColor',     'branch-label-color',            { ...T, set: 'setBranchLabelColor' }),
   irange('branchLabelSpacing',  'branch-label-spacing-slider',   { ...T, set: 'setBranchLabelSpacing' }),
+  places('branchLabelDecimalPlaces', 'branch-label-decimal-places', { effect: 'rendererSettings', marks: true }),
+
+  // ── Branch shapes ─────────────────────────────────────────────────────────
+  // _applyBranchShapeSettings() pushes the whole group and flags the theme itself.
+  ...[
+    irange('branchShapeHeightPct', 'branch-shape-height-slider'),
+    select('branchShapeAlign',     'branch-shape-align'),
+    irange('branchShapeSpacing',   'branch-shape-spacing-slider'),
+    color('branchShapeColor',      'branch-shape-color',      T),
+    irange('branchShapeHalo',      'branch-shape-halo-slider'),
+    color('branchShapeHaloColor',  'branch-shape-halo-color', T),
+  ].map((row) => ({ ...row, effect: 'branchShape', marks: false })),
 
   // ── Node bars ─────────────────────────────────────────────────────────────
+  // Which bars are drawn, and how they are clipped, reach the renderer in a
+  // different form (see _buildRendererSettings in peartree.js).
+  select('nodeBarsEnabled', 'node-bars-show',    { renderer: false, effect: 'nodeBars' }),
+  select('nodeBarsClipTo',  'node-bars-clip-to', { renderer: false, effect: 'nodeBars' }),
+  select('nodeBarsRange',   'node-bars-range',   { renderer: false, effect: 'nodeBars' }),
   color('nodeBarsColor',         'node-bars-color',          { ...T, effect: 'nodeBars' }),
   irange('nodeBarsWidth',        'node-bars-width-slider',   { ...T, effect: 'nodeBars', marks: false }),
   range('nodeBarsFillOpacity',   'node-bars-fill-opacity',   { ...T, effect: 'nodeBars', marks: false }),
@@ -144,6 +168,10 @@ export const SETTINGS = [
   irange('legendFontSize',   'legend-font-size-slider',   { ...T, renderer: false, effect: 'legend' }),
   irange('legendSpacing',    'legend-spacing-slider',     { renderer: false, effect: 'legend' }),
   irange('legendHeightPct',  'legend-height-pct-slider',  { renderer: false, label: pct, effect: 'legend' }),
+  places('legendDecimalPlaces',  'legend-decimal-places',  { renderer: false, effect: 'legend' }),
+  places('legendDecimalPlaces2', 'legend2-decimal-places', { renderer: false, effect: 'legend' }),
+  places('legendDecimalPlaces3', 'legend3-decimal-places', { renderer: false, effect: 'legend' }),
+  places('legendDecimalPlaces4', 'legend4-decimal-places', { renderer: false, effect: 'legend' }),
   select('legend2Position',  'legend2-show',              { renderer: false, effect: 'legend' }),
   irange('legendHeightPct2', 'legend2-height-pct-slider', { renderer: false, label: pct, effect: 'legend' }),
   select('legend3Position',  'legend3-show',              { renderer: false, effect: 'legend' }),
@@ -193,7 +221,14 @@ export const SETTINGS = [
 /** Keys of every table setting that belongs to a theme. */
 export const TABLE_THEME_KEYS = SETTINGS.filter((r) => r.theme).map((r) => r.key);
 
-const _toNum = (row, v) => (row.num === 'int' ? parseInt(v) : row.num === 'float' ? parseFloat(v) : v);
+const _toNum = (row, v) => {
+  switch (row.num) {
+    case 'int':       return parseInt(v);
+    case 'float':     return parseFloat(v);
+    case 'intOrNull': return v !== '' && v != null ? parseInt(v) : null;
+    default:          return v;
+  }
+};
 
 /**
  * @param {object} opts
@@ -218,7 +253,10 @@ export function createSettings({ $, rows = SETTINGS }) {
   };
 
   /** The setting as stored (a string, like a control's value). */
-  const raw = (row) => (row.kind === 'value' ? String(values.get(row.key)) : el(row)?.value);
+  const raw = (row) => {
+    if (row.kind === 'value') return String(values.get(row.key));
+    return row.num === 'intOrNull' ? _toNum(row, el(row)?.value) : el(row)?.value;
+  };
   /** The setting as the renderer wants it. */
   const typed = (row) => (row.kind === 'value' ? values.get(row.key) : _toNum(row, el(row)?.value));
 
@@ -231,8 +269,8 @@ export function createSettings({ $, rows = SETTINGS }) {
     const e = el(row);
     if (!e) return;
     // Sliders accept 0; colours and selects ignore empty strings.
-    if (row.kind === 'range' ? v == null : !v) return;
-    e.value = v;
+    if (row.kind === 'range' || row.num === 'intOrNull' ? v == null : !v) return;
+    e.value = String(v);
     syncLabel(row);
   };
 
@@ -278,7 +316,7 @@ export function createSettings({ $, rows = SETTINGS }) {
         if (row.theme || row.kind === 'value' || !(row.key in defaults)) continue;
         const e = el(row);
         if (!e) continue;
-        e.value = defaults[row.key];
+        e.value = defaults[row.key] ?? '';
         syncLabel(row);
       }
     },
