@@ -131,6 +131,7 @@ export const DEFAULT_SETTINGS = {
   tipLabelShow:    'name',    // 'off' | 'name' | annotation key
   tipLabelAlign:   'off',    // 'off' | 'aligned' | 'dots' | 'dashed' | 'solid'
   tipLabelSpacing: '3',
+  tipLabelDecimalPlaces: '',        // '' = automatic | '0'–'6'
   // Extra tip labels 2–4 (shown immediately to the right of label 1; share label 1's styling)
   tipLabelsExtra:  ['off', 'off', 'off'],  // array of annotation keys or 'off'/'name'
   // Layout mode for extra labels 2–4: append | align | join-space | join-pipe | join-slash | join-underscore | join-dash
@@ -138,6 +139,17 @@ export const DEFAULT_SETTINGS = {
 
   // ── Node Labels ───────────────────────────────────────────────────────────────────
   nodeLabelAnnotation: '',          // '' = off | annotation key
+  nodeLabelDecimalPlaces: '',       // '' = automatic | '0'–'6'
+  branchLabelDecimalPlaces: '',     // '' = automatic | '0'–'6'
+
+  // ── Collapsed Clades ──────────────────────────────────────────────────────────────
+  collapsedCladeShape:      'triangle', // 'triangle' (clade triangle) | 'circle' | 'square' | 'equilateral'
+  collapsedCladePosition:   'latest',   // 'latest' | 'earliest' | 'midpoint' (circle / square / triangle)
+  collapsedCladeSizeBy:     'area',     // 'area' | 'radius'
+  collapsedCladeMaxSize:    '30',       // px width of the shape for the largest clade
+  collapsedCladeSpacingPct: '0',        // 0 = one tip row … 100 = shapes never overlap
+  collapsedCladeSpanPct:    '10',       // clade triangles: 0 = one tip row … 100 = a row per tip
+  collapsedCladeOpacity:    '0.25',
   nodeLabelPosition:   'right',     // 'right' | 'above-left' | 'below-left'
 
   // ── Branch Labels ─────────────────────────────────────────────────────────────────

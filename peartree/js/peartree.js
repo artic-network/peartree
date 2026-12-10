@@ -1361,7 +1361,9 @@ async function _initCore(root = document) {
     // Apply the default theme (hydrates all visual DOM controls + renderer).
     applyTheme(themeManager.defaultTheme);
     // Table settings that are not part of a theme go back to DEFAULT_SETTINGS.
+    const collapsedRowsBefore = _collapsedRowsKey();
     settings.applyDefaults(DEFAULT_SETTINGS);
+    _syncCollapsedShapeRows();
 
     // Reset colour-by dropdowns, legend, and axis controls.
     tipColourBy.value        = '';
@@ -1388,8 +1390,6 @@ async function _initCore(root = document) {
     branchLabelShowEl.value   = DEFAULT_SETTINGS.branchLabelAnnotation;
     if (nodeLabelColourBy)   nodeLabelColourBy.value   = '';
     if (branchLabelColourBy) branchLabelColourBy.value = '';
-    if (tipLabelDpEl)    tipLabelDpEl.value    = '';
-    if (nodeLabelDpEl)   nodeLabelDpEl.value   = '';
     tipLabelShapeColorEl.value   = '#aaaaaa';
     tipLabelShapeColourBy.value  = '';
 
@@ -1408,10 +1408,14 @@ async function _initCore(root = document) {
       renderer.setMode('nodes');
       renderer.setNodeLabelAnnotation(null);
       // Branch shapes are back to 'off': leave mutation mode and restore the
-      // full colour-by lists.
+      // full colour-by lists.  The refresh re-selects the node bars from the
+      // renderer, so give it the reset values first.
+      renderer.setSettings(_buildRendererSettings());
       if (graph?.annotationSchema) _refreshAnnotationUIs(graph.annotationSchema, { autoSelectDate: false });
       // Push all DOM state (including shape = 'off') to the renderer in one pass.
       renderer.setSettings(_buildRendererSettings());
+      // The collapsed-clade shape, span and spacing set how many rows a clade takes.
+      if (_collapsedRowsKey() !== collapsedRowsBefore) _relayoutCollapsedSpan();
       applyLegend();
       applyAxis();
       applyTickOptions();
@@ -1444,6 +1448,10 @@ async function _initCore(root = document) {
     targetEl: document.documentElement,
     policy: 'accumulate',
   });
+
+  /** The collapsed-clade settings that decide the tree's row layout, as one comparable string. */
+  const _collapsedRowsKey = () => ['collapsed-clade-shape', 'collapsed-clade-span-slider', 'collapsed-clade-spacing-slider',
+    'collapsed-clade-max-size-slider', 'collapsed-clade-size-by'].map((id) => $(id)?.value).join('|');
 
   /** Options object for computeLayoutFromGraph — centralised so every call site is consistent. */
   function _layoutOptions() {
