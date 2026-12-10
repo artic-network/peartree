@@ -505,7 +505,7 @@ export function createSettings({ $, rows = SETTINGS, typefaces = TYPEFACE_SETTIN
     const styleEl = $(pair.styleId);
     if (styleEl) populateStyles($(pair.id)?.value || mainKey(), styleEl, style, !pair.main);
   };
-  const applyTypefaces = (src, themeOnly) => {
+  const applyTypefaces = (src, themeOnly, partial) => {
     for (const pair of typefaces) {
       const keyEl = $(pair.id);
       const [aliasKey, aliasStyle] = pair.alias ?? [];
@@ -516,6 +516,11 @@ export function createSettings({ $, rows = SETTINGS, typefaces = TYPEFACE_SETTIN
         // that are not theme settings) go back to following the main typeface.
         if (keyEl) keyEl.value = (pair.theme ? tf : '') || '';
         fillStyles(pair, pair.theme ? style : '');
+      } else if (partial) {
+        // Only pairs that `src` mentions; a style it leaves out is kept.
+        if (tf === undefined && style === undefined) continue;
+        if (keyEl && tf) keyEl.value = tf;
+        fillStyles(pair, style ?? $(pair.styleId)?.value);
       } else {
         if (keyEl && tf) keyEl.value = tf;
         fillStyles(pair, style);
@@ -567,8 +572,10 @@ export function createSettings({ $, rows = SETTINGS, typefaces = TYPEFACE_SETTIN
      * @param {object}  src
      * @param {object}  [opts]
      * @param {boolean} [opts.themeOnly]  only rows that belong to a theme
+     * @param {boolean} [opts.partial]    `src` is a few settings to change, not a
+     *                                    whole set: what it leaves out is untouched
      */
-    apply(src, { themeOnly = false } = {}) {
+    apply(src, { themeOnly = false, partial = false } = {}) {
       if (!src) return;
       for (const row of rows) {
         if (row.deferred || (themeOnly && !row.theme)) continue;
@@ -576,7 +583,7 @@ export function createSettings({ $, rows = SETTINGS, typefaces = TYPEFACE_SETTIN
         if (themeOnly && !v && row.inherit) v = src[row.inherit];
         write(row, v);
       }
-      applyTypefaces(src, themeOnly);
+      applyTypefaces(src, themeOnly, partial);
       for (const row of lists) {
         if (themeOnly) row.themeKeys?.forEach((k, i) => listSet(row, i, src[k] || row.fill));
         else listWrite(row, src[row.key]);

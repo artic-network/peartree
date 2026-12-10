@@ -21,6 +21,7 @@
 - Collapsed clade shapes have their own **Halo** width and **Halo col.** colour controls, saved with the theme like the tip and node shape halos; previously they followed the tip shape halo. The halo is now included in SVG export.
 - **Collapse by** in the Collapsed Clades section collapses every clade whose tips all share the same value of a chosen discrete annotation. Clades collapsed by hand are kept, and remain when the option is turned off.
 - Clicking a collapsed clade selects all the tips hidden inside it, so the clade's node becomes the selected (MRCA) node: the selection count shows the number of tips, the tips are selected in the root-to-tip plot, and node commands such as Highlight apply to the clade. Cmd/Ctrl-click adds or removes its tips from the selection.
+- **Embedding API**: `applySettings` now accepts any saved setting, not only a fixed subset.
 
 ### Fixes
 

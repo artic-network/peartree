@@ -7536,12 +7536,10 @@ async function _initCore(root = document) {
    * Keys correspond to DEFAULT_SETTINGS / _buildSnapshot() keys.
    * Only keys present in `s` are applied — everything else is left unchanged.
    *
-    * Supported keys (subset of full settings most useful programmatically):
-    *   theme, canvasBgColor, branchColor, branchWidth, tipLabelFontSize, tipLabelColor,
-    *   tipShapeSize, tipShapeHaloSize, nodeShapeSize, nodeShapeHaloSize,
-   *   tipLabelShow, axisShow, axisDateFormat, axisMajorInterval, axisMinorInterval,
-   *   axisMajorLabelFormat, axisMinorLabelFormat, clampNegBranches,
-   *   nodeLabelAnnotation, legendShow, legendTextColor
+   * Supported keys: `theme`; every setting in the settings table
+   * (settings-table.js) other than the selects filled from a tree's annotations;
+   * and, of those, tipLabelShow, nodeLabelAnnotation, branchLabelAnnotation,
+   * branchColourBy, nodeLabelColourBy and branchLabelColourBy.
    */
   function _applySettingsRuntime(s) {
     if (!s || typeof s !== 'object') return;
@@ -7549,54 +7547,27 @@ async function _initCore(root = document) {
     // theme: delegate to the full applyTheme path (handles all colours at once).
     if (s.theme != null) applyTheme(s.theme);
 
-    // Helper: set slider value + its visible label span.
-    const _setSlider = (el, labelId, val) => {
-      if (val == null || !el) return;
-      el.value = val;
-      const lbl = labelId ? $(labelId) : null;
-      if (lbl) lbl.textContent = val;
-    };
+    // Every setting in the settings table that has a value in `s`.
+    settings.apply(s, { partial: true });
+    if (s.canvasBgColor != null && treeLoaded) _syncCanvasWrapperBg(s.canvasBgColor);
 
-    // Visual settings backed by DOM input elements.
-    if (s.canvasBgColor != null) {
-      canvasBgColorEl.value = s.canvasBgColor;
-      if (treeLoaded) _syncCanvasWrapperBg(s.canvasBgColor);
-    }
-    if (s.branchColor    != null) branchColorEl.value = s.branchColor;
-    if (s.tipLabelColor  != null) labelColorEl.value  = s.tipLabelColor;
-    _setSlider(branchWidthSlider, 'branch-width-value', s.branchWidth);
-    _setSlider(elbowRadiusSlider,  'elbow-radius-value',  s.elbowRadius);
-    _setSlider(fontSlider,        'font-size-value',    s.tipLabelFontSize);
-    _setSlider(tipSlider,         'tip-size-value',     s.tipShapeSize);
-    _setSlider(tipHaloSlider,     'tip-halo-value',     s.tipShapeHaloSize);
-    _setSlider(nodeSlider,        'node-size-value',    s.nodeShapeSize);
-    _setSlider(nodeHaloSlider,    'node-halo-value',    s.nodeShapeHaloSize);
-
+    // Selects filled from the tree's annotations.
     if (s.tipLabelShow != null && tipLabelShow) tipLabelShow.value = s.tipLabelShow;
 
     // Axis settings.
     if (s.axisShow != null) {
-      const dir = s.axisShow === 'on' ? 'forward' : s.axisShow;
-      axisShowEl.value = dir;
+      const dir = axisShowEl.value;
       axisRenderer.setDirection(dir);
       axisRenderer.setVisible(dir !== 'off');
       axisRenderer._lastHash = '';  // force redraw
     }
-    if (s.axisDateFormat       != null) axisDateFmtEl.value       = s.axisDateFormat;
-    if (s.axisMajorInterval    != null) axisMajorIntervalEl.value  = s.axisMajorInterval;
-    if (s.axisMinorInterval    != null) axisMinorIntervalEl.value  = s.axisMinorInterval;
-    if (s.axisMajorLabelFormat != null) axisMajorLabelEl.value     = s.axisMajorLabelFormat;
-    if (s.axisMinorLabelFormat != null) axisMinorLabelEl.value     = s.axisMinorLabelFormat;
 
     if (s.nodeLabelAnnotation != null && nodeLabelShowEl)  nodeLabelShowEl.value   = s.nodeLabelAnnotation;
     if (s.branchLabelAnnotation != null && branchLabelShowEl) branchLabelShowEl.value = s.branchLabelAnnotation;
     if (s.branchColourBy != null && branchColourBy) { branchColourBy.value = s.branchColourBy; renderer?.setBranchColourBy(s.branchColourBy || null); }
     if (s.nodeLabelColourBy   != null && nodeLabelColourBy)   { nodeLabelColourBy.value   = s.nodeLabelColourBy;   renderer?.setNodeLabelColourBy(s.nodeLabelColourBy || null); }
     if (s.branchLabelColourBy != null && branchLabelColourBy) { branchLabelColourBy.value = s.branchLabelColourBy; renderer?.setBranchLabelColourBy(s.branchLabelColourBy || null); }
-    if (s.legendTextColor != null && legendTextColorEl) {
-      legendTextColorEl.value = s.legendTextColor;
-      legendRenderer?.setTextColor?.(s.legendTextColor);
-    }
+    if (s.legendTextColor != null) legendRenderer?.setTextColor?.(s.legendTextColor);
 
     // Push updated DOM values to the renderer and persist.
     if (renderer) renderer.setSettings(_buildRendererSettings());
