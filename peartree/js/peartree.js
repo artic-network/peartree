@@ -1323,9 +1323,14 @@ async function _initCore(root = document) {
     }
     // Node label settings (annotation-dependent: nodeLabelAnnotation is applied later in loadTree)
     if (s.paintColour) paintColourPickerEl.value = s.paintColour;
-    // Set themeSelect to the stored theme name (or 'custom' if not known).
-    const themeName = s.theme && themeManager.registry.has(s.theme) ? s.theme : ('custom');
-    if (themeSelect) themeSelect.value = themeName;
+    // The theme selector shows the theme the settings name.  Settings that
+    // carry theme values without naming a known theme are Custom; settings with
+    // no theme values at all (e.g. just the animation policy) leave it alone.
+    if (themeSelect) {
+      const named = s.selectedTheme ?? s.theme;
+      if (named && themeManager.registry.has(named)) themeSelect.value = named;
+      else if (named === 'custom' || REQUIRED_THEME_KEYS.some((k) => s[k] != null)) themeSelect.value = 'custom';
+    }
     _syncThemeButtons();
     if (renderer) {
       renderer.setSettings(_buildRendererSettings());
@@ -2196,6 +2201,9 @@ async function _initCore(root = document) {
   // applyTheme sets a complete visual baseline (including font sizes).
   // Re-apply explicit saved/init visual keys afterwards so URL-provided
   // overrides like settings.tipLabelFontSize win over the selected theme defaults.
+  // Settings that are not part of a theme start from DEFAULT_SETTINGS, so a
+  // fresh session matches Reset Settings rather than each control's first option.
+  settings.applyDefaults(DEFAULT_SETTINGS);
   _applyVisualSettingsFromFile(_saved);
 
   // Always sync legend/axis font families after renderer init — applyTheme does
@@ -2355,16 +2363,14 @@ async function _initCore(root = document) {
     _emitVisibleChanged();
   };
 
-  // Restore axis visibility from saved settings (map legacy 'on' to 'forward')
-  const _savedAxisShow = _saved.axisShow === 'on' ? 'forward' : (_saved.axisShow || 'off');
-  if (_savedAxisShow !== 'off') {
-    axisShowEl.value = _savedAxisShow;
+  // Show the axis if the restored (saved or default) setting has it on.
+  if (axisShowEl.value !== 'off') {
     // Don't reveal the canvas yet — keep it hidden until a tree is loaded.
-    axisRenderer.setDirection(_savedAxisShow);
+    axisRenderer.setDirection(axisShowEl.value);
     axisRenderer.setVisible(true);
   }
-  // Restore tick options
-  _updateMinorOptions(axisMajorIntervalEl.value, _saved.axisMinorInterval || 'off');
+  // The minor intervals on offer depend on the major interval.
+  _updateMinorOptions(axisMajorIntervalEl.value, _saved.axisMinorInterval || DEFAULT_SETTINGS.axisMinorInterval);
 
   // Hide the initial loading overlay; the Open Tree modal replaces it on startup
   if (loadingEl) {

@@ -28,6 +28,8 @@
 - **Reset Settings** now also resets the branch label position, and leaves the branch shape halo colour at the theme's value instead of a fixed dark colour, so a reset matches a fresh session.
 - **Reset Settings** now also turns off tip labels 2–4 and resets their layout.
 - **Reset Settings** no longer switches off animations (branch sort, reroot, intro) until the page is reloaded.
+- **A new session starts from the documented defaults** (`config.js`), so it matches Reset Settings. Previously some controls started at their first option instead: the axis was off (now forward), axis and root-to-tip tick labels were "component" (now partial / off), clade highlight edges were at the root and tips (now outlined), and the root-to-tip plot had grid lines on, the x origin at the data and no residual band (now off, root, shown).
+- **Theme selector** now shows the theme in use when the app starts, and keeps the chosen theme after a reload. It used to show "Custom" every time, which also meant the chosen theme was replaced by the default on the next reload.
 - **Reset Settings** now also resets the collapsed clade settings (shape, position, size-by, max size, span, spacing, opacity), the branch label decimal places, and turns node bars off.
 - **Settings reference** (`settings-object-reference.md`) and the URL-builder page now list every setting and all eight built-in themes; both are generated from the code (`npm run docs:settings`) so they stay in step with it.
 - **Branch shape width** is now kept when the page is reloaded and when settings are read from a tree file; it used to jump to the maximum width.
