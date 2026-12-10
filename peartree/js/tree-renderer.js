@@ -33,6 +33,16 @@ class _TrackedSet extends Set {
 
 const _NO_IDS = new Set();
 
+/** Above this many layout nodes, per-frame animation is too costly: always snap. */
+const MAX_ANIMATED_NODES = 60000;
+/** Iteration cap for the decoration-padding fixed-point solver. */
+const LAYOUT_SOLVER_MAX_ITER = 8;
+
+/** Quadratic ease-in-out on t ∈ [0, 1]. */
+function _easeInOut(t) {
+  return t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t;
+}
+
 function _baseBranchShape(shape) {
   return typeof shape === 'string' ? shape.replace(/^mutation-/, '') : shape;
 }
@@ -188,6 +198,11 @@ export class TreeRenderer {
     this._branchLabelRenderer = new AnnotationLabelRenderer();
 
     // Apply all rendering settings supplied by the caller (no built-in defaults).
+    // Solved decoration padding (see _updateScaleX / _updateMinScaleY).
+    this.treePaddingLeft   = 0;
+    this.treePaddingRight  = 0;
+    this.treePaddingTop    = 0;
+    this.treePaddingBottom = 0;
     this.setSettings(settings, /*redraw*/ false);
 
     // X scale: always fills the viewport width – recomputed on resize / font change.
@@ -368,8 +383,6 @@ export class TreeRenderer {
 
     // Extra pixel paddings requested by decoration overhang measurement.
     this._layoutDecorationPad = { left: 0, right: 0, top: 0, bottom: 0 };
-    this._layoutSolverEnabled = true;
-    this._layoutSolverMaxIter = 8;
     this._layoutSolverDebug = false;
     this._layoutSolvedScaleY = null;
 
@@ -507,10 +520,6 @@ export class TreeRenderer {
     // ── Layout geometry ─────────────────────────────────────────────────────
     // Canvas spacing is handled via CSS padding on #tree-axis-wrapper;
     // the renderer always fills the canvas edge-to-edge.
-    this.treePaddingLeft   = 0;
-    this.treePaddingRight  = 0;
-    this.treePaddingTop    = 0;
-    this.treePaddingBottom = 0;
     this.elbowRadius            = s.elbowRadius;
     this.rootStubLength         = s.rootStubLength;
     this.rootStemPct            = +(s.rootStemPct ?? 0);  // whole-tree stem as % of tree age
@@ -685,7 +694,7 @@ export class TreeRenderer {
 
     if (redraw && this.nodes) {
       this._measureLabels();
-      this._applyOverheadChange();
+      this._refitKeepingZoom();
       this._dirty = true;
     }
   }
@@ -718,7 +727,7 @@ export class TreeRenderer {
   }
 
   setData(nodes, nodeMap, maxX, maxY) {
-    this._reorderAlpha    = 1;  // cancel any in-progress reorder animation
+    this._clearReorder();       // cancel any in-progress reorder animation
     this._introPhase      = null;  // cancel any in-progress intro animation
     this._hypFocusScreenY = null;
     this._hypStrength     = 0;
@@ -730,13 +739,7 @@ export class TreeRenderer {
     this._buildGlobalHeightMap(nodes, maxX);
     this._labelCacheKey = null;  // new node set — remeasure label widths
     this._measureLabels();
-    // For very large trees, avoid animated intro/fits (costly per-frame redraw).
-    // Snap directly to a true fit-to-window state on first load.
-    if (nodes.length > 60000) {
-      this.fitToWindow(true);
-    } else {
-      this.fitToWindow();  // animated
-    }
+    this.fitToWindow();  // animated unless the tree is too large (see _tooLargeToAnimate)
     // Colour scales for numeric annotations are based on visible-node values,
     // so rebuild them whenever the node set changes.
     this._rebuildNumericColourScales();
@@ -753,12 +756,9 @@ export class TreeRenderer {
    * in the same animation pass, keeping everything in sync.
    */
   setDataAnimated(nodes, nodeMap, maxX, maxY, { fitViewport = false, immediate = false } = {}) {
-    if (!immediate && (this._disableAnimations || this._shouldDisableIntroReorderBySize(maxY))) {
+    if (!immediate && (this._disableAnimations || this._tooLargeToAnimate(maxY, nodes.length))) {
       return this.setData(nodes, nodeMap, maxX, maxY);
     }
-    // For very large trees the per-frame node iteration is too expensive.
-    // Fall back to an instant update (no reorder animation) above ~30k tips.
-    if (!immediate && nodes.length > 60000) return this.setData(nodes, nodeMap, maxX, maxY);
 
     // Snapshot old y values and collapsedTipCount values by node id.
     const fromY = new Map();
@@ -789,13 +789,11 @@ export class TreeRenderer {
     // The new row order can change the top/bottom padding (e.g. a large collapsed
     // clade shape moving to the first row), so re-seat the view at the same zoom
     // relative to fit-to-window instead of leaving a stale vertical offset.
-    const _prevZoomRatio = this.minScaleY > 0 && Number.isFinite(this._targetScaleY)
-      ? this._targetScaleY / this.minScaleY : 1;
-    this._updateScaleX(!immediate ? false : true);
-    this._updateMinScaleY();
-    if (!fitViewport && Number.isFinite(this._targetOffsetY)) {
-      const s = Math.max(this.minScaleY, this.minScaleY * _prevZoomRatio);
-      this._setTarget(this._targetOffsetY, s, immediate);
+    if (fitViewport) {
+      this._updateScaleX(immediate);
+      this._updateMinScaleY();
+    } else {
+      this._refitKeepingZoom(immediate);
     }
     // Rebuild numeric colour scales for the new visible node set.
     this._rebuildNumericColourScales();
@@ -804,12 +802,7 @@ export class TreeRenderer {
     // animation (used while a slider is being dragged, where a lerp per input
     // event makes the tree appear to rescale twice).
     if (immediate) {
-      this._reorderAlpha          = 1;
-      this._reorderFromY          = null;
-      this._reorderToY            = null;
-      this._reorderFromCollapsedN = null;
-      this._reorderToCollapsedN   = null;
-      this._reorderFromScaleY     = null;
+      this._clearReorder();
       if (this._onLayoutChange) this._onLayoutChange(this.maxX, this._viewSubtreeRootId);
       this._dirty = true;
       return;
@@ -895,7 +888,7 @@ export class TreeRenderer {
   startIntroAnimation() {
     if (!this.nodes || this.nodes.length === 0) return;
     if (this._disableAnimations) return;
-    if (this._shouldDisableIntroReorderBySize(this.maxY)) return;
+    if (this._tooLargeToAnimate(this.maxY)) return;
 
     const style = this._introAnimationStyle ?? 'y-then-x';
     if (style === 'none') return;
@@ -1016,14 +1009,14 @@ export class TreeRenderer {
   setTipRadius(r) {
     this.tipRadius = r;
     this._measureLabels(); // label offset depends on tip radius
-    this._applyOverheadChange();
+    this._refitKeepingZoom();
     this._syncTipCircleRenderer();
     this._dirty = true;
   }
 
   setNodeRadius(r) {
     this.nodeRadius = r;
-    this._applyOverheadChange();
+    this._refitKeepingZoom();
     this._syncNodeCircleRenderer();
     this._syncNodeLabelRenderer(); // anchorRadius uses nodeRadius
     this._dirty = true;
@@ -1056,35 +1049,35 @@ export class TreeRenderer {
   setTipHaloSize(n) {
     this.tipHaloSize = n;
     this._measureLabels();
-    this._applyOverheadChange();
+    this._refitKeepingZoom();
     this._syncTipCircleRenderer();
     this._dirty = true;
   }
 
   setNodeHaloSize(n) {
     this.nodeHaloSize = n;
-    this._applyOverheadChange();
+    this._refitKeepingZoom();
     this._syncNodeCircleRenderer();
     this._dirty = true;
   }
 
   setNodeLabelAnnotation(key) {
     this.nodeLabelAnnotation = key || null;
-    if (this.nodes) this._applyOverheadChange();
+    if (this.nodes) this._refitKeepingZoom();
     this._dirty = true;
   }
 
   setNodeLabelPosition(pos) {
     this.nodeLabelPosition = pos;
     this._syncNodeLabelRenderer();
-    if (this.nodes) this._applyOverheadChange();
+    if (this.nodes) this._refitKeepingZoom();
     this._dirty = true;
   }
 
   setNodeLabelFontSize(sz) {
     this.nodeLabelFontSize = +sz;
     this._syncNodeLabelRenderer();
-    if (this.nodes) this._applyOverheadChange();
+    if (this.nodes) this._refitKeepingZoom();
     this._dirty = true;
   }
 
@@ -1098,34 +1091,34 @@ export class TreeRenderer {
     this._nodeLabelTypefaceKey = key || null;
     this._nodeLabelTypefaceStyle = style || null;
     this._syncNodeLabelRenderer();
-    if (this.nodes) this._applyOverheadChange();
+    if (this.nodes) this._refitKeepingZoom();
     this._dirty = true;
   }
 
   setNodeLabelSpacing(n) {
     this.nodeLabelSpacing = +n;
     this._syncNodeLabelRenderer();
-    if (this.nodes) this._applyOverheadChange();
+    if (this.nodes) this._refitKeepingZoom();
     this._dirty = true;
   }
 
   setBranchLabelAnnotation(key) {
     this.branchLabelAnnotation = key || null;
-    if (this.nodes) this._applyOverheadChange();
+    if (this.nodes) this._refitKeepingZoom();
     this._dirty = true;
   }
 
   setBranchLabelPosition(pos) {
     this.branchLabelPosition = pos;
     this._syncBranchLabelRenderer();
-    if (this.nodes) this._applyOverheadChange();
+    if (this.nodes) this._refitKeepingZoom();
     this._dirty = true;
   }
 
   setBranchLabelFontSize(sz) {
     this.branchLabelFontSize = +sz;
     this._syncBranchLabelRenderer();
-    if (this.nodes) this._applyOverheadChange();
+    if (this.nodes) this._refitKeepingZoom();
     this._dirty = true;
   }
 
@@ -1139,14 +1132,14 @@ export class TreeRenderer {
     this._branchLabelTypefaceKey = key || null;
     this._branchLabelTypefaceStyle = style || null;
     this._syncBranchLabelRenderer();
-    if (this.nodes) this._applyOverheadChange();
+    if (this.nodes) this._refitKeepingZoom();
     this._dirty = true;
   }
 
   setBranchLabelSpacing(n) {
     this.branchLabelSpacing = +n;
     this._syncBranchLabelRenderer();
-    if (this.nodes) this._applyOverheadChange();
+    if (this.nodes) this._refitKeepingZoom();
     this._dirty = true;
   }
 
@@ -1305,7 +1298,7 @@ export class TreeRenderer {
 
   setBranchWidth(w) {
     this.branchWidth = w;
-    if (this.nodes) this._applyOverheadChange();
+    if (this.nodes) this._refitKeepingZoom();
     this._dirty = true;
   }
 
@@ -2045,7 +2038,7 @@ export class TreeRenderer {
 
     // Compute new layout rooted at this node (x = 0).
     this._computeAndInstallLayout(layoutNodeId);
-    const snap = this._disableAnimations || this._shouldDisableIntroReorderBySize(this.maxY);
+    const snap = this._disableAnimations || this._tooLargeToAnimate(this.maxY);
     if (snap) this._updateScaleX(true);
     const newScaleY  = Math.max(this.minScaleY, this._targetScaleY);
     const newOffsetY = this.treePaddingTop - newScaleY;
@@ -2092,8 +2085,8 @@ export class TreeRenderer {
 
     this._computeAndInstallLayout(state.subtreeRootId);
     const snap = this._disableAnimations
-      || this._shouldDisableIntroReorderBySize(currentTipCount)
-      || this._shouldDisableIntroReorderBySize(this.maxY);
+      || this._tooLargeToAnimate(currentTipCount)
+      || this._tooLargeToAnimate(this.maxY);
     if (snap) this._updateScaleX(true);
     this._setTarget(state.offsetY, state.scaleY, snap);
 
@@ -2156,8 +2149,8 @@ export class TreeRenderer {
 
     this._computeAndInstallLayout(fwdSubtreeRootId);
     const snap = this._disableAnimations
-      || this._shouldDisableIntroReorderBySize(currentTipCount)
-      || this._shouldDisableIntroReorderBySize(this.maxY);
+      || this._tooLargeToAnimate(currentTipCount)
+      || this._tooLargeToAnimate(this.maxY);
     if (snap) this._updateScaleX(true);
     this._setTarget(state.offsetY, state.scaleY, snap);
 
@@ -2198,8 +2191,8 @@ export class TreeRenderer {
 
     this._computeAndInstallLayout(null);
     const snap = this._disableAnimations
-      || this._shouldDisableIntroReorderBySize(currentTipCount)
-      || this._shouldDisableIntroReorderBySize(this.maxY);
+      || this._tooLargeToAnimate(currentTipCount)
+      || this._tooLargeToAnimate(this.maxY);
     if (snap) this._updateScaleX(true);
     // Fit the whole tree into view.
     const newOffsetY = this.treePaddingTop - this.minScaleY;
@@ -2260,8 +2253,8 @@ export class TreeRenderer {
 
     this._computeAndInstallLayout(newSubtreeRootId);
     const snap = this._disableAnimations
-      || this._shouldDisableIntroReorderBySize(currentTipCount)
-      || this._shouldDisableIntroReorderBySize(this.maxY);
+      || this._tooLargeToAnimate(currentTipCount)
+      || this._tooLargeToAnimate(this.maxY);
     if (snap) this._updateScaleX(true);
     const newOffsetY = this.treePaddingTop - this.minScaleY;
     this._setTarget(newOffsetY, this.minScaleY, snap);
@@ -2894,7 +2887,7 @@ export class TreeRenderer {
   }
 
   _solveDecorationPadding(evalScaleY = null) {
-    if (!this._layoutSolverEnabled || !this.nodes) return this._layoutDecorationPad;
+    if (!this.nodes) return this._layoutDecorationPad;
 
     // Always start from zero so iterations approach the fixed point from below.
     // Because f(pad) = measuredOverflow(layout(pad)) is monotonically decreasing,
@@ -2906,7 +2899,7 @@ export class TreeRenderer {
     let prevPad = null;
 
     let iterCount = 0;
-    for (let i = 0; i < this._layoutSolverMaxIter; i++) {
+    for (let i = 0; i < LAYOUT_SOLVER_MAX_ITER; i++) {
       iterCount = i + 1;
       const view = this._computeHorizontalLayoutForPadding(pad, evalScaleY);
       const over = this._measureDecorationOverflowPx(view);
@@ -3091,51 +3084,87 @@ export class TreeRenderer {
   }
 
   /**
-   * Called after any change that affects the decoration padding (shape/halo sizes,
-   * node bars width). Preserves the current vertical zoom factor:
-   *   - If at fit-to-window (zoomRatio ≈ 1), refits to the new minScaleY.
-   *   - If zoomed in, keeps the same ratio relative to the new minScaleY.
-   * Mirrors the pattern used in _resize().
+   * Re-solve the decoration padding and horizontal scale, keeping the current
+   * vertical zoom relative to fit-to-window (at fit it stays at fit; zoomed in
+   * it keeps the same ratio to the new minScaleY).  Used after anything that
+   * changes padding or canvas size: settings, resize, a new row order.
+   *
+   * Two passes: the padding is first solved at the previous zoom, then once
+   * more at the scale just landed on, so the view settles in a single step.
    */
-  _applyOverheadChange() {
-    const zoomRatio = this.minScaleY > 0 ? this._targetScaleY / this.minScaleY : 1;
-    this._updateScaleX();
-    this._updateMinScaleY();
-    let newScaleY = Math.max(this.minScaleY, this.minScaleY * zoomRatio);
-    this._setTarget(this._targetOffsetY, newScaleY, /*immediate*/ true);
-    // The padding was solved at the previous zoom; solve once more at the scale
-    // just landed on so the view settles in this step rather than a later one.
-    this._updateScaleX();
-    this._updateMinScaleY();
-    newScaleY = Math.max(this.minScaleY, this.minScaleY * zoomRatio);
-    if (Math.abs(newScaleY - this._targetScaleY) > 1e-6) {
-      this._setTarget(this._targetOffsetY, newScaleY, /*immediate*/ true);
+  _refitKeepingZoom(immediate = true) {
+    const zoomRatio = this.minScaleY > 0 && Number.isFinite(this._targetScaleY)
+      ? this._targetScaleY / this.minScaleY : 1;
+    for (let pass = 0; pass < 2; pass++) {
+      this._updateScaleX(immediate);
+      this._updateMinScaleY();
+      if (!Number.isFinite(this._targetOffsetY)) return;
+      const scaleY = Math.max(this.minScaleY, this.minScaleY * zoomRatio);
+      if (pass === 0 || Math.abs(scaleY - this._targetScaleY) > 1e-6) {
+        this._setTarget(this._targetOffsetY, scaleY, immediate);
+      }
     }
   }
 
-  // _clampOffsetY is replaced by _clampedOffsetY (pure) + _setTarget.
+  /**
+   * Move the view to the target returned by targetFn(pass) → { offsetY, scaleY }.
+   * The decoration padding depends on the landing scale, so the target is
+   * evaluated a second time once the first has been set, and applied again
+   * only if it moved.
+   */
+  _settleView(targetFn, immediate) {
+    for (let pass = 0; pass < 2; pass++) {
+      this._updateMinScaleY();
+      const t = targetFn(pass);
+      if (pass > 0 &&
+          Math.abs(t.scaleY - this._targetScaleY) <= 1e-6 &&
+          Math.abs(this._clampedOffsetY(t.offsetY, t.scaleY) - this._targetOffsetY) <= 1e-6) break;
+      // Targets are set before _updateScaleX so its label-visibility test sees
+      // the landing zoom rather than the current mid-animation scaleY.
+      this._setTarget(t.offsetY, t.scaleY, immediate);
+      this._updateScaleX(immediate);
+    }
+  }
+
+  /** Snap a reorder animation to its final rows (and viewport), then clear it. */
+  _finishReorder() {
+    if (this.nodes && this._reorderToY) {
+      for (const node of this.nodes) {
+        const ty = this._reorderToY.get(node.id);
+        if (ty !== undefined) node.y = ty;
+        if (node.isCollapsed && this._reorderToCollapsedN) {
+          const tc = this._reorderToCollapsedN.get(node.id);
+          if (tc !== undefined) node.collapsedTipCount = tc;
+        }
+      }
+    }
+    if (this._reorderFromScaleY !== null) {
+      this.scaleY  = this._reorderToScaleY;
+      this.offsetY = this._reorderToOffsetY;
+    }
+    this._clearReorder();
+  }
+
+  /** Drop all reorder-animation state without moving anything. */
+  _clearReorder() {
+    this._reorderFromY          = null;
+    this._reorderToY            = null;
+    this._reorderFromCollapsedN = null;
+    this._reorderToCollapsedN   = null;
+    this._reorderFromScaleY     = null;
+    this._reorderToScaleY       = null;
+    this._reorderToOffsetY      = null;
+    this._reorderAlpha          = 1;
+  }
 
   fitToWindow(immediate = false) {
     if (!this.nodes) return;
     this._fitLabelsMode = false;
-    this._updateMinScaleY();
-    if (!immediate && this._shouldDisableIntroReorderBySize(this.maxY)) immediate = true;
-    const firstMinScaleY = this.minScaleY;
-    const newOffsetY = this.treePaddingTop - firstMinScaleY;
-    // Set _targetScaleY BEFORE calling _updateScaleX so that the label-
-    // visibility check inside _updateScaleX evaluates the landing zoom level
-    // (minScaleY) rather than the current mid-animation scaleY.
-    this._setTarget(newOffsetY, firstMinScaleY, immediate);
-    this._updateScaleX(immediate);
-
-    // Refine once at the actual landing scale. On very large trees this avoids
-    // slight under-fit when the first pass used stale target zoom state.
-    this._updateMinScaleY();
-    if (Math.abs(this.minScaleY - firstMinScaleY) > 1e-6) {
-      const refinedOffsetY = this.treePaddingTop - this.minScaleY;
-      this._setTarget(refinedOffsetY, this.minScaleY, immediate);
-      this._updateScaleX(immediate);
-    }
+    if (!immediate && this._tooLargeToAnimate(this.maxY)) immediate = true;
+    this._settleView(() => ({
+      scaleY:  this.minScaleY,
+      offsetY: this.treePaddingTop - this.minScaleY,
+    }), immediate);
 
     this._dirty = true;
   }
@@ -3151,30 +3180,21 @@ export class TreeRenderer {
     if (!this.nodes) return;
     this._fitLabelsMode = true;
     this._updateMinScaleY();
-    const snap = this._shouldDisableIntroReorderBySize(this.maxY);
+    const snap = this._tooLargeToAnimate(this.maxY);
     if (snap) this._updateScaleX(true);
     const labelScaleY = this.fontSize + 2;   // px per world unit – labels just clear each other
-    const firstScaleY = Math.max(this.minScaleY, labelScaleY);
     const H           = this.canvas.clientHeight;
     // If the lens is active, use its focus position as the zoom pivot so the
     // region the user was inspecting ends up centred in the view.
     const lensActive   = this._hypFocusScreenY !== null && this._hypTarget !== 0;
     const pivotScreenY = lensActive ? this._hypFocusScreenY : H / 2;
     const centreWorldY = this._worldYfromScreen(pivotScreenY);
-    const firstOffsetY = H / 2 - centreWorldY * firstScaleY;
-    this._setTarget(firstOffsetY, firstScaleY, /*immediate*/ snap);
-    this._updateScaleX(snap);
-
-    // Re-solve decoration padding at the landing fit-labels scale. Top/bottom
-    // overhang can increase once labels and shapes become visible.
-    this._updateMinScaleY();
-    const refinedScaleY = Math.max(this.minScaleY, labelScaleY);
-    const refinedOffsetY = this._clampedOffsetY(this._targetOffsetY, refinedScaleY);
-    if (Math.abs(refinedScaleY - this._targetScaleY) > 1e-6 ||
-        Math.abs(refinedOffsetY - this._targetOffsetY) > 1e-6) {
-      this._setTarget(refinedOffsetY, refinedScaleY, /*immediate*/ snap);
-      this._updateScaleX(snap);
-    }
+    // Top/bottom overhang can grow once labels and shapes become visible, so
+    // the second pass re-clamps at the landing scale.
+    this._settleView((pass) => {
+      const scaleY = Math.max(this.minScaleY, labelScaleY);
+      return { scaleY, offsetY: pass === 0 ? H / 2 - centreWorldY * scaleY : this._targetOffsetY };
+    }, snap);
 
     if (lensActive) {
       this._hypTarget = 0;   // animated fade-out; focus Y cleared when strength reaches 0
@@ -3187,7 +3207,7 @@ export class TreeRenderer {
     if (!this.nodes) return;
     this._fitLabelsMode = false;
     const centerY = this.canvas.clientHeight / 2;
-    const snap = this._shouldDisableIntroReorderBySize(this.maxY);
+    const snap = this._tooLargeToAnimate(this.maxY);
     this._setTarget(this._targetOffsetY, this._targetScaleY * 1.5, snap, centerY);
   }
 
@@ -3195,7 +3215,7 @@ export class TreeRenderer {
     if (!this.nodes) return;
     this._fitLabelsMode = false;
     const centerY = this.canvas.clientHeight / 2;
-    const snap = this._shouldDisableIntroReorderBySize(this.maxY);
+    const snap = this._tooLargeToAnimate(this.maxY);
     this._setTarget(this._targetOffsetY, this._targetScaleY / 1.5, snap, centerY);
   }
 
@@ -3469,11 +3489,7 @@ export class TreeRenderer {
     this._pendingBitmapH = H * this.dpr;
     if (this.nodes) {
       // X always re-fits; preserve the current vertical zoom ratio if already zoomed in.
-      const zoomRatio = (this.minScaleY > 0) ? this._targetScaleY / this.minScaleY : 1;
-      this._updateScaleX();
-      this._updateMinScaleY();
-      const newScaleY = Math.max(this.minScaleY, this.minScaleY * zoomRatio);
-      this._setTarget(this._targetOffsetY, newScaleY, true);
+      this._refitKeepingZoom();
     }
     this._legendRenderer?.resize();
     this._dirty = true;
@@ -3491,28 +3507,7 @@ export class TreeRenderer {
         this._dirty = true;
       }
       if (this._reorderAlpha < 1) {
-        if (this.nodes && this._reorderToY) {
-          for (const node of this.nodes) {
-            const ty = this._reorderToY.get(node.id);
-            if (ty !== undefined) node.y = ty;
-            if (node.isCollapsed && this._reorderToCollapsedN) {
-              const tc = this._reorderToCollapsedN.get(node.id);
-              if (tc !== undefined) node.collapsedTipCount = tc;
-            }
-          }
-        }
-        if (this._reorderFromScaleY !== null) {
-          this.scaleY  = this._reorderToScaleY;
-          this.offsetY = this._reorderToOffsetY;
-        }
-        this._reorderFromY = null;
-        this._reorderToY = null;
-        this._reorderFromCollapsedN = null;
-        this._reorderToCollapsedN = null;
-        this._reorderFromScaleY = null;
-        this._reorderToScaleY = null;
-        this._reorderToOffsetY = null;
-        this._reorderAlpha = 1;
+        this._finishReorder();
         this._dirty = true;
       }
       if (this._rootShiftAlpha < 1) {
@@ -3548,7 +3543,7 @@ export class TreeRenderer {
       const EASE  = 0.04;   // ~25 frames ≈ 415 ms at 60 fps per phase
       this._introAlpha = Math.min(1, this._introAlpha + EASE);
       const t    = this._introAlpha;
-      const a    = t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t;   // ease-in-out
+      const a    = _easeInOut(t);
       const done = this._introAlpha >= 1;
       const fX   = this._introFinalX;
       const fY   = this._introFinalY;
@@ -3626,7 +3621,7 @@ export class TreeRenderer {
       const EASE = 0.05;   // ~20 frames ≈ 330 ms at 60 fps (matches root-shift animation)
       this._reorderAlpha = Math.min(1, this._reorderAlpha + EASE);
       const t = this._reorderAlpha;
-      const a = t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t;
+      const a = _easeInOut(t);
 
       for (const node of this.nodes) {
         const fy = this._reorderFromY.get(node.id);
@@ -3643,26 +3638,7 @@ export class TreeRenderer {
         }
       }
 
-      if (this._reorderAlpha >= 1) {
-        // Snap to final positions
-        for (const node of this.nodes) {
-          const ty = this._reorderToY.get(node.id);
-          if (ty !== undefined) node.y = ty;
-          if (node.isCollapsed) {
-            const tc = this._reorderToCollapsedN.get(node.id);
-            if (tc !== undefined) node.collapsedTipCount = tc;
-          }
-        }
-        if (this._reorderFromScaleY !== null) {
-          this.scaleY  = this._reorderToScaleY;
-          this.offsetY = this._reorderToOffsetY;
-          this._reorderFromScaleY = null;
-        }
-        this._reorderFromY          = null;
-        this._reorderToY            = null;
-        this._reorderFromCollapsedN = null;
-        this._reorderToCollapsedN   = null;
-      }
+      if (this._reorderAlpha >= 1) this._finishReorder();
       this._dirty = true;
     }
 
@@ -3671,7 +3647,7 @@ export class TreeRenderer {
       const EASE = 0.05;   // ~20 frames ≈ 330 ms at 60 fps
       this._rootShiftAlpha = Math.min(1, this._rootShiftAlpha + EASE);
       const t = this._rootShiftAlpha;
-      const a = t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t;   // ease-in-out
+      const a = _easeInOut(t);
       this.offsetX = this._rootShiftFromX + (this._rootShiftToX - this._rootShiftFromX) * a;
       this._dirty = true;
     }
@@ -3737,7 +3713,12 @@ export class TreeRenderer {
     this._rafId = requestAnimationFrame(() => this._loop());
   }
 
-  _shouldDisableIntroReorderBySize(visibleTipCount = this.maxY) {
+  /**
+   * True when the tree is too large to animate: more rows than the user's
+   * animation threshold, or more layout nodes than the hard per-frame limit.
+   */
+  _tooLargeToAnimate(visibleTipCount = this.maxY, nodeCount = this.nodes?.length ?? 0) {
+    if (nodeCount > MAX_ANIMATED_NODES) return true;
     const threshold = Number(this._animationTipThreshold);
     if (!Number.isFinite(threshold) || threshold <= 0) return false;
     const nTips = Number(visibleTipCount);

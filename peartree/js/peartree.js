@@ -9308,7 +9308,7 @@ async function _initCore(root = document) {
       window.devicePixelRatio || 1,
     );
     // Axis label content can change horizontal overflow; rerun decoration-fit solve.
-    renderer?._applyOverheadChange?.();
+    renderer?._refitKeepingZoom?.();
     saveSettings();
   }
 
@@ -9334,7 +9334,7 @@ async function _initCore(root = document) {
         window.devicePixelRatio || 1,
       );
     }
-    renderer?._applyOverheadChange?.();
+    renderer?._refitKeepingZoom?.();
     rttChart?.notifyStyleChange?.();
     saveSettings();
   }
