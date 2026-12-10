@@ -6976,7 +6976,7 @@ async function _initCore(root = document) {
       collapsedRelayout:   () => _relayoutCollapsedSpan(),
       cladeHighlightStyle: (row, v) => renderer?.setCladeHighlightStyle({ [row.key]: v }),
       nodeBars:            () => applyNodeBars(),
-      branchShape:         () => _applyBranchShapeSettings({ markTheme: true }),
+      branchShape:         () => _applyBranchShapeSettings(),
       legend:              () => applyLegend(),
       axisStyle:           () => applyAxisStyle(),
       rttCalibration:      () => rttChart?.notifyCalibrationChange?.(),
@@ -7246,17 +7246,16 @@ async function _initCore(root = document) {
 
   // ── Branch-shape controls ────────────────────────────────────────────────
 
-  const _applyBranchShapeSettings = ({ markTheme = false } = {}) => {
+  const _applyBranchShapeSettings = () => {
     if (!renderer) return;
     renderer.setSettings(_buildRendererSettings());
     _syncControlVisibility();
     saveSettings();
-    if (markTheme) _markCustomTheme();
   };
 
   optionsController.on('branch-shape', () => {
     _onBranchShapeModeChange(0);
-    _applyBranchShapeSettings({ markTheme: true });
+    _applyBranchShapeSettings();
   });
   optionsController.on('branch-shape-mutation', () => {
     _onBranchShapeModeChange(0, { fromMutationSelect: true });
@@ -7265,7 +7264,7 @@ async function _initCore(root = document) {
   optionsController.on('branch-shape-width-slider', ({ type }) => {
     if (type !== 'input') return;
     $('branch-shape-width-value').textContent = _formatBranchShapeWidth(_branchShapeWidthFromSlider(branchShapeWidthSlider.value));
-    _applyBranchShapeSettings({ markTheme: true });
+    _applyBranchShapeSettings();
   });
   optionsController.on('branch-shape-colour-by', () => {
     _updateConfigureBtn(branchShapeConfigureRow, branchShapeColourByEl.value);
@@ -7287,7 +7286,7 @@ async function _initCore(root = document) {
 
     optionsController.on(shapeId, () => {
       _onBranchShapeModeChange(i + 1);
-      _applyBranchShapeSettings({ markTheme: true });
+      _applyBranchShapeSettings();
     });
     optionsController.on(`branch-shape-${n}-mutation`, () => {
       _onBranchShapeModeChange(i + 1, { fromMutationSelect: true });
@@ -7295,7 +7294,8 @@ async function _initCore(root = document) {
     });
     optionsController.on(colorId, ({ type }) => {
       if (type !== 'input') return;
-      _applyBranchShapeSettings({ markTheme: true });
+      _markCustomTheme();   // branchShape2–4Color are theme settings
+      _applyBranchShapeSettings();
     });
     optionsController.on(colourById, () => {
       _updateConfigureBtn(branchShapeExtraConfigureRows[i], branchShapeExtraColourBys[i].value);

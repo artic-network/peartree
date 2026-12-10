@@ -11,7 +11,8 @@
 //   id        control element id ('value' rows have no control)
 //   kind      'color' | 'range' | 'select' | 'value'
 //               value — held in memory only (set by themes and saved settings)
-//   theme     true when the key is part of a theme
+//   theme     true when the key is part of a theme; changing a theme setting
+//             flags the current theme as Custom
 //   num       'int' | 'float' — how the control's string becomes a number;
 //             'intOrNull' — an integer, or null when the control is empty
 //             (such a setting is also saved as a number or null);
@@ -23,7 +24,6 @@
 //             controller passes these to bind(); see `effects` there)
 //   rtt       true when the root-to-tip chart also restyles on change
 //   sync      true when changing the control can show or hide other controls
-//   marks     whether a change flags the theme as Custom (default: `theme`)
 //   inherit   theme key whose value is used when a theme leaves this one empty
 //   label     (value) => text for the control's value label (range rows)
 //   labelId   id of the value label (default: id without '-slider', + '-value')
@@ -77,15 +77,15 @@ export const SETTINGS = [
   irange('tipLabelFontSize', 'font-size-slider', { ...T, set: 'setFontSize' }),
   color('tipLabelColor',     'label-color',      { ...T, set: 'setLabelColor' }),
   select('tipLabelAlign',    'tip-label-align',  { set: 'setTipLabelAlign' }),
-  irange('tipLabelSpacing',  'tip-label-spacing-slider', { set: 'setTipLabelSpacing', marks: true }),
+  irange('tipLabelSpacing',  'tip-label-spacing-slider', { set: 'setTipLabelSpacing' }),
   places('tipLabelDecimalPlaces', 'tip-label-decimal-places', { effect: 'rendererSettings' }),
 
   // ── Tip-label shapes ──────────────────────────────────────────────────────
   select('tipLabelShape',           'tip-label-shape'),
   color('tipLabelShapeColor',       'tip-label-shape-color', { ...T, inherit: 'tipShapeColor', set: 'setTipLabelShapeColor' }),
-  irange('tipLabelShapeSize',       'tip-label-shape-size-slider',        { set: 'setTipLabelShapeSize', marks: true }),
-  irange('tipLabelShapeMarginLeft', 'tip-label-shape-margin-left-slider', { set: 'setTipLabelShapeMarginLeft', marks: true }),
-  irange('tipLabelShapeSpacing',    'tip-label-shape-spacing-slider',     { set: 'setTipLabelShapeSpacing', marks: true }),
+  irange('tipLabelShapeSize',       'tip-label-shape-size-slider',        { set: 'setTipLabelShapeSize' }),
+  irange('tipLabelShapeMarginLeft', 'tip-label-shape-margin-left-slider', { set: 'setTipLabelShapeMarginLeft' }),
+  irange('tipLabelShapeSpacing',    'tip-label-shape-spacing-slider',     { set: 'setTipLabelShapeSpacing' }),
 
   // ── Tip and node shapes ───────────────────────────────────────────────────
   irange('tipShapeSize',      'tip-size-slider',     { ...T, renderer: 'tipRadius', set: 'setTipRadius', sync: true, rtt: true }),
@@ -98,21 +98,21 @@ export const SETTINGS = [
   color('nodeShapeBgColor',   'node-shape-bg-color', { ...T, set: 'setNodeShapeBgColor' }),
 
   // ── Node labels ───────────────────────────────────────────────────────────
-  select('nodeLabelPosition', 'node-label-position',         { set: 'setNodeLabelPosition', marks: true }),
+  select('nodeLabelPosition', 'node-label-position',         { set: 'setNodeLabelPosition' }),
   irange('nodeLabelFontSize', 'node-label-font-size-slider', { ...T, set: 'setNodeLabelFontSize' }),
   color('nodeLabelColor',     'node-label-color',            { ...T, set: 'setNodeLabelColor' }),
   irange('nodeLabelSpacing',  'node-label-spacing-slider',   { ...T, set: 'setNodeLabelSpacing' }),
-  places('nodeLabelDecimalPlaces', 'node-label-decimal-places', { effect: 'rendererSettings', marks: true }),
+  places('nodeLabelDecimalPlaces', 'node-label-decimal-places', { effect: 'rendererSettings' }),
 
   // ── Branch labels ─────────────────────────────────────────────────────────
-  select('branchLabelPosition', 'branch-label-position',         { set: 'setBranchLabelPosition', marks: true }),
+  select('branchLabelPosition', 'branch-label-position',         { set: 'setBranchLabelPosition' }),
   irange('branchLabelFontSize', 'branch-label-font-size-slider', { ...T, set: 'setBranchLabelFontSize' }),
   color('branchLabelColor',     'branch-label-color',            { ...T, set: 'setBranchLabelColor' }),
   irange('branchLabelSpacing',  'branch-label-spacing-slider',   { ...T, set: 'setBranchLabelSpacing' }),
-  places('branchLabelDecimalPlaces', 'branch-label-decimal-places', { effect: 'rendererSettings', marks: true }),
+  places('branchLabelDecimalPlaces', 'branch-label-decimal-places', { effect: 'rendererSettings' }),
 
   // ── Branch shapes ─────────────────────────────────────────────────────────
-  // _applyBranchShapeSettings() pushes the whole group and flags the theme itself.
+  // _applyBranchShapeSettings() pushes the whole group to the renderer.
   ...[
     irange('branchShapeHeightPct', 'branch-shape-height-slider'),
     select('branchShapeAlign',     'branch-shape-align'),
@@ -120,7 +120,7 @@ export const SETTINGS = [
     color('branchShapeColor',      'branch-shape-color',      T),
     irange('branchShapeHalo',      'branch-shape-halo-slider'),
     color('branchShapeHaloColor',  'branch-shape-halo-color', T),
-  ].map((row) => ({ ...row, effect: 'branchShape', marks: false })),
+  ].map((row) => ({ ...row, effect: 'branchShape' })),
 
   // ── Node bars ─────────────────────────────────────────────────────────────
   // Which bars are drawn, and how they are clipped, reach the renderer in a
@@ -129,9 +129,9 @@ export const SETTINGS = [
   select('nodeBarsClipTo',  'node-bars-clip-to', { renderer: false, effect: 'nodeBars' }),
   select('nodeBarsRange',   'node-bars-range',   { renderer: false, effect: 'nodeBars' }),
   color('nodeBarsColor',         'node-bars-color',          { ...T, effect: 'nodeBars' }),
-  irange('nodeBarsWidth',        'node-bars-width-slider',   { ...T, effect: 'nodeBars', marks: false }),
-  range('nodeBarsFillOpacity',   'node-bars-fill-opacity',   { ...T, effect: 'nodeBars', marks: false }),
-  range('nodeBarsStrokeOpacity', 'node-bars-stroke-opacity', { ...T, effect: 'nodeBars', marks: false }),
+  irange('nodeBarsWidth',        'node-bars-width-slider',   { ...T, effect: 'nodeBars' }),
+  range('nodeBarsFillOpacity',   'node-bars-fill-opacity',   { ...T, effect: 'nodeBars' }),
+  range('nodeBarsStrokeOpacity', 'node-bars-stroke-opacity', { ...T, effect: 'nodeBars' }),
   select('nodeBarsLine',         'node-bars-median',         { effect: 'nodeBars' }),
 
   // ── Collapsed clades ──────────────────────────────────────────────────────
@@ -146,20 +146,20 @@ export const SETTINGS = [
   irange('collapsedCladeSpanPct',       'collapsed-clade-span-slider',     { renderer: false, label: pct, effect: 'collapsedRelayout' }),
   irange('collapsedCladeSpacingPct',    'collapsed-clade-spacing-slider',  { renderer: false, label: pct, effect: 'collapsedRelayout' }),
   range('collapsedCladeOpacity',        'collapsed-opacity-slider',        { effect: 'rendererSettings' }),
-  range('collapsedCladeStrokeWidth',    'collapsed-stroke-width-slider',   { ...T, effect: 'collapsedSize', marks: false }),
-  range('collapsedCladeStrokeOpacity',  'collapsed-stroke-opacity-slider', { ...T, effect: 'rendererSettings', marks: false }),
+  range('collapsedCladeStrokeWidth',    'collapsed-stroke-width-slider',   { ...T, effect: 'collapsedSize' }),
+  range('collapsedCladeStrokeOpacity',  'collapsed-stroke-opacity-slider', { ...T, effect: 'rendererSettings' }),
   irange('collapsedCladeHaloSize',      'collapsed-clade-halo-slider',     { ...T, effect: 'collapsedSize' }),
   color('collapsedCladeBgColor',        'collapsed-clade-bg-color',        { ...T, inherit: 'tipShapeBgColor', effect: 'rendererSettings' }),
-  irange('collapsedCladeFontSize',      'collapsed-clade-font-size-slider', { ...T, effect: 'rendererSettings', marks: false }),
+  irange('collapsedCladeFontSize',      'collapsed-clade-font-size-slider', { ...T, effect: 'rendererSettings' }),
 
   // ── Clade highlights ──────────────────────────────────────────────────────
   select('cladeHighlightLeftEdge',     'clade-highlight-left-edge',      { effect: 'cladeHighlightStyle' }),
   select('cladeHighlightRightEdge',    'clade-highlight-right-edge',     { effect: 'cladeHighlightStyle' }),
   range('cladeHighlightPadding',       'clade-highlight-padding',        { effect: 'cladeHighlightStyle' }),
   range('cladeHighlightRadius',        'clade-highlight-radius',         { effect: 'cladeHighlightStyle' }),
-  range('cladeHighlightStrokeWidth',   'clade-highlight-stroke-width',   { ...T, effect: 'cladeHighlightStyle', marks: false }),
-  range('cladeHighlightFillOpacity',   'clade-highlight-fill-opacity',   { ...T, effect: 'cladeHighlightStyle', marks: false }),
-  range('cladeHighlightStrokeOpacity', 'clade-highlight-stroke-opacity', { ...T, effect: 'cladeHighlightStyle', marks: false }),
+  range('cladeHighlightStrokeWidth',   'clade-highlight-stroke-width',   { ...T, effect: 'cladeHighlightStyle' }),
+  range('cladeHighlightFillOpacity',   'clade-highlight-fill-opacity',   { ...T, effect: 'cladeHighlightStyle' }),
+  range('cladeHighlightStrokeOpacity', 'clade-highlight-stroke-opacity', { ...T, effect: 'cladeHighlightStyle' }),
   // Default highlight colour: set by the theme, there is no control for it.
   value('cladeHighlightColour', { ...T, fallback: '#ffaa00' }),
 
@@ -197,14 +197,14 @@ export const SETTINGS = [
     color('rttRegressionColor',       'rtt-regression-color',               T),
     color('rttResidBandColor',        'rtt-resid-band-color',               T),
     color('rttResidBandFillColor',    'rtt-resid-band-fill-color',          T),
-    select('rttRegressionStyle',      'rtt-regression-style',               { ...T, marks: false }),
-    select('rttResidBandStyle',       'rtt-resid-band-style',               { ...T, marks: false }),
-    irange('rttStatsFontSize',        'rtt-stats-font-size-slider',         { ...T, marks: false }),
-    range('rttRegressionWidth',       'rtt-regression-width-slider',        { ...T, marks: false }),
-    range('rttResidBandWidth',        'rtt-resid-band-width-slider',        { ...T, marks: false }),
-    range('rttResidBandFillOpacity',  'rtt-resid-band-fill-opacity-slider', { ...T, marks: false }),
-    irange('rttAxisFontSize',         'rtt-axis-font-size-slider',          { ...T, marks: false }),
-    range('rttAxisLineWidth',         'rtt-axis-line-width-slider',         { ...T, marks: false }),
+    select('rttRegressionStyle',      'rtt-regression-style',               { ...T }),
+    select('rttResidBandStyle',       'rtt-resid-band-style',               { ...T }),
+    irange('rttStatsFontSize',        'rtt-stats-font-size-slider',         { ...T }),
+    range('rttRegressionWidth',       'rtt-regression-width-slider',        { ...T }),
+    range('rttResidBandWidth',        'rtt-resid-band-width-slider',        { ...T }),
+    range('rttResidBandFillOpacity',  'rtt-resid-band-fill-opacity-slider', { ...T }),
+    irange('rttAxisFontSize',         'rtt-axis-font-size-slider',          { ...T }),
+    range('rttAxisLineWidth',         'rtt-axis-line-width-slider',         { ...T }),
   ].map((row) => ({ ...row, renderer: false, rtt: true })),
   select('rttDateFormat',       'rtt-date-format', { renderer: false, effect: 'rttCalibration' }),
   select('rttMajorLabelFormat', 'rtt-major-label', { renderer: false, effect: 'rttCalibration' }),
@@ -341,7 +341,7 @@ export function createSettings({ $, rows = SETTINGS }) {
           // their trailing 'change' would repeat the same work.
           if (row.kind !== 'select' && type !== 'input') return;
           syncLabel(row);
-          if (row.marks ?? row.theme) hooks.markTheme();
+          if (row.theme) hooks.markTheme();
           if (row.set) hooks.renderer()?.[row.set](typed(row));
           if (row.effect) hooks.effects[row.effect](row, typed(row));
           hooks.save();

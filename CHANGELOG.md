@@ -27,6 +27,7 @@
 - **Reset Settings** now also resets the branch label position, and leaves the branch shape halo colour at the theme's value instead of a fixed dark colour, so a reset matches a fresh session.
 - The value shown beside a slider now always matches the slider's actual setting after a theme or saved settings are applied (the node bar fill opacity showed 0.22 while the slider was at 0.2).
 - A user theme's default clade highlight colour is now applied; previously it was ignored.
+- The theme selector now switches to *Custom* whenever a setting that belongs to a theme is changed, and only then. Some theme settings (node bar width and opacities, clade highlight and collapsed clade strokes, most root-to-tip styling) did not, and some non-theme settings did.
 - Unquoted annotation values containing a colon (e.g. `[&mutations={GP:A82V}]`) are now read correctly from Newick and NEXUS files.
 - Legend selectors now offer categorical list annotations as soon as a tree is loaded.
 - The collapsed clade **Span** control is now a percentage: 0% gives every collapsed clade the height of a single tip and 100% gives each the height of the tips it contains. Changing it, or collapsing and expanding clades, no longer refits the view or alters the slider's range. It applies to clade triangles only and is hidden for the other shapes, which use **Spacing** instead.
