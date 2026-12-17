@@ -46,17 +46,19 @@ function supportOf(node, key) {
  *   xs,ys  the clade node          xf  where the curve flattens
  *   yt,yb  top / bottom extent     xe  right-hand edge
  */
-export function traceSwoosh(p, s) {
-  const h  = SHAPE_START_PX / 2;
-  const xm = (s.xs + s.xf) / 2;
-  p.moveTo(s.xs, s.ys - h);
-  p.bezierCurveTo(xm, s.ys - h, xm, s.yt, s.xf, s.yt);
-  p.lineTo(s.xe, s.yt);
-  p.lineTo(s.xe, s.yb);
-  p.lineTo(s.xf, s.yb);
-  p.bezierCurveTo(xm, s.yb, xm, s.ys + h, s.xs, s.ys + h);
-  p.closePath();
-}
+export function traceSwoosh(start_width=SHAPE_START_PX){
+  return function(p,s) {
+    const h  = start_width / 2;
+    const xm = (s.xs + s.xf) / 2;
+    p.moveTo(s.xs, s.ys - h);
+    p.bezierCurveTo(xm, s.ys - h, xm, s.yt, s.xf, s.yt);
+    p.lineTo(s.xe, s.yt);
+    p.lineTo(s.xe, s.yb);
+    p.lineTo(s.xf, s.yb);
+    p.bezierCurveTo(xm, s.yb, xm, s.ys + h, s.xs, s.ys + h);
+    p.closePath();
+  }
+} 
 
 export const mccroneSwooshyStyle = {
   id: 'mccrone-swooshy',
@@ -118,7 +120,7 @@ export const mccroneSwooshyStyle = {
   },
 
   buildDrawList(d) {
-    const { nodes, visibleNodes, nodeMap, toX, toY, yWorldMin, yWorldMax, colourFor } = d;
+    const { nodes, visibleNodes, nodeMap, toX, toY, yWorldMin, yWorldMax, colourFor,branchWidth } = d;
 
     // Subtree extents from live coordinates (they move during animations).
     // nodes is pre-order, so a reverse walk folds children into parents.
@@ -177,7 +179,7 @@ export const mccroneSwooshyStyle = {
     branches.push({ kind: 'fadeLines', items: stems });
 
     return {
-      underlay: [{ kind: 'fadeShapes', trace: traceSwoosh, items: shapes }],
+      underlay: [{ kind: 'fadeShapes', trace: traceSwoosh(branchWidth), items: shapes }],
       branches,
     };
   },
