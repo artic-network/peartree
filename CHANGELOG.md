@@ -23,6 +23,7 @@
 - Clicking a collapsed clade selects all the tips hidden inside it, so the clade's node becomes the selected (MRCA) node: the selection count shows the number of tips, the tips are selected in the root-to-tip plot, and node commands such as Highlight apply to the clade. Cmd/Ctrl-click adds or removes its tips from the selection.
 - **Embedding API**: `applySettings` now accepts any saved setting, not only a fixed subset.
 - Add tree styles, chosen with a new **Style** control in the Tree panel. The first alternative to the rectangular tree is **McCrone-Sigmoid** (after JT McCrone's SARS-CoV-2 tree rendering), for time trees with posterior support: poorly supported nodes are merged into filled clade shapes, with tips and nested supported clades drawn inside on fading branches. The support annotation and threshold are adjustable. Supported in SVG and PNG export.
+- The web app now asks for confirmation before the browser window is closed or reloaded while a tree is loaded, since the tree and any changes made to it would be lost. Embedded viewers and the desktop app are unaffected.
 
 ### Fixes
 

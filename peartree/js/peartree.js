@@ -8211,6 +8211,25 @@ export async function app(options = {}) {
   );
 
   await _initCore();
+  _confirmBeforeLeaving();
+}
+
+/**
+ * Ask for confirmation before the browser window is closed, reloaded or
+ * navigated away from while a tree is loaded: the tree, and anything done to
+ * it, is not kept across a reload.  The browser shows its own dialog (the
+ * wording cannot be set), and only once the page has been interacted with.
+ *
+ * Standalone web app only.  A viewer in an iframe must not hold up its host
+ * page, and the desktop app manages its own windows.
+ */
+function _confirmBeforeLeaving() {
+  if (window.parent !== window || window.__TAURI__) return;
+  window.addEventListener('beforeunload', (e) => {
+    if (!window.peartree?.hasTree) return;
+    e.preventDefault();
+    e.returnValue = '';   // needed by browsers that predate preventDefault() here
+  });
 }
 
 // ── embed(options) ────────────────────────────────────────────────────────
