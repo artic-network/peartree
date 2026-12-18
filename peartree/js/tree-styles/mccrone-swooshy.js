@@ -12,9 +12,12 @@ import { rectangularBranchOps } from './rectangular.js';
 
 // ── Tunables ────────────────────────────────────────────────────────────────
 const SHAPE_PAD_ROWS    = 0.4;  // vertical padding beyond the outermost tips (rows)
+const X_EXTENT_PROP    = 0.5;  // extent of flat part of swoosh. 0 is nearest child 1.0 is farthest child
+const Y_EXTENT_PROP    = 0.5;  // extent vertical extent. 0 is based on children 1.0 is based on all descendants
 const SHAPE_START_PX    = 2;    // height of the shape where it leaves its node
 const SHAPE_ALPHA_START = 0.85; // fill opacity at the node
 const SHAPE_ALPHA_END   = 0;    // fill opacity where the swoosh flattens out
+const SHAPE_FLATTEN_PROP = 0.5 // The swoosh flattens this far between the node and its nearest child
 const MIN_FADE_PX       = 0.5;  // stems shorter than this are not drawn
 
 /** Annotations that can act as node support: node-borne proportions/percentages. */
@@ -46,17 +49,19 @@ function supportOf(node, key) {
  *   xs,ys  the clade node          xf  where the curve flattens
  *   yt,yb  top / bottom extent     xe  right-hand edge
  */
-export function traceSwoosh(p, s) {
-  const h  = SHAPE_START_PX / 2;
-  const xm = (s.xs + s.xf) / 2;
-  p.moveTo(s.xs, s.ys - h);
-  p.bezierCurveTo(xm, s.ys - h, xm, s.yt, s.xf, s.yt);
-  p.lineTo(s.xe, s.yt);
-  p.lineTo(s.xe, s.yb);
-  p.lineTo(s.xf, s.yb);
-  p.bezierCurveTo(xm, s.yb, xm, s.ys + h, s.xs, s.ys + h);
-  p.closePath();
-}
+export function traceSwoosh(start_width=SHAPE_START_PX){
+  return function(p,s) {
+    const h  = start_width / 2;
+    const xm = (s.xs + s.xf) / 2;
+    p.moveTo(s.xs, s.ys - h);
+    p.bezierCurveTo(xm, s.ys - h, xm, s.yt, s.xf, s.yt);
+    p.lineTo(s.xe, s.yt);
+    p.lineTo(s.xe, s.yb);
+    p.lineTo(s.xf, s.yb);
+    p.bezierCurveTo(xm, s.yb, xm, s.ys + h, s.xs, s.ys + h);
+    p.closePath();
+  }
+} 
 
 export const mccroneSwooshyStyle = {
   id: 'mccrone-swooshy',
@@ -118,7 +123,7 @@ export const mccroneSwooshyStyle = {
   },
 
   buildDrawList(d) {
-    const { nodes, visibleNodes, nodeMap, toX, toY, yWorldMin, yWorldMax, colourFor } = d;
+    const { nodes, visibleNodes, nodeMap, toX, toY, yWorldMin, yWorldMax, colourFor,branchWidth } = d;
 
     // Subtree extents from live coordinates (they move during animations).
     // nodes is pre-order, so a reverse walk folds children into parents.
@@ -126,34 +131,43 @@ export const mccroneSwooshyStyle = {
     for (let i = nodes.length - 1; i >= 0; i--) {
       const n = nodes[i];
       let e = ext.get(n.id);
-      if (!e) ext.set(n.id, e = { minY: n.y, maxY: n.y, maxX: n.x, nearX: Infinity });
+      if (!e) ext.set(n.id, e = { minY: n.y, maxY: n.y, nearX: Infinity }); // tips
       if (n.parentId == null) continue;
       let pe = ext.get(n.parentId);
-      if (!pe) ext.set(n.parentId, pe = { minY: Infinity, maxY: -Infinity, maxX: -Infinity, nearX: Infinity });
+      if (!pe) ext.set(n.parentId, pe = { minY: Infinity, maxY: -Infinity, childMinY:Infinity, childMaxY:-Infinity,nearX: Infinity, farX:-Infinity});
       if (e.minY < pe.minY) pe.minY = e.minY;
       if (e.maxY > pe.maxY) pe.maxY = e.maxY;
-      if (e.maxX > pe.maxX) pe.maxX = e.maxX;
+
+      if (n.y < pe.childMinY) pe.childMinY = n.y;
+      if (n.y > pe.childMaxY) pe.childMaxY = n.y;
+
       if (n.x < pe.nearX) pe.nearX = n.x;
+      if (n.x > pe.farX) pe.farX = n.x;
     }
 
     // Shapes: ancestors first (pre-order) so nested clades composite on top.
-    const shapes = [];
+    const shapes = []; // swooshes
+    const nodeSwooshMap = new Map();
     for (const n of nodes) {
       if (!n.isShapeNode) continue;
       const e = ext.get(n.id);
-      if (!e || !isFinite(e.nearX)) continue;
+      if (!e || !isFinite(e.nearX)||!isFinite(e.farX)) continue;
       if (e.maxY + SHAPE_PAD_ROWS < yWorldMin || e.minY - SHAPE_PAD_ROWS > yWorldMax) continue;
       const xs = toX(n.x);
-      const xf = Math.max(toX(e.nearX), xs);
-      shapes.push({
-        xs, ys: toY(n.y), xf,
-        xe: Math.max(toX(e.maxX), xf),
-        yt: toY(e.minY - SHAPE_PAD_ROWS),
-        yb: toY(e.maxY + SHAPE_PAD_ROWS),
-        gx0: xs, gx1: Math.max(xf, xs + 1),
+      const xf = Math.max(xs+(toX(e.nearX)-xs)*SHAPE_FLATTEN_PROP, xs); 
+      //xf where it flattens currently SHAPE_FLAT *nearest child. 
+      // extent of the swoosh. 
+      const xe = toX((e.nearX+e.farX)*X_EXTENT_PROP); 
+      const shape={
+        xs, ys: toY(n.y), xf,xe,
+        yt: toY(e.childMinY- (e.childMinY-e.minY)*Y_EXTENT_PROP - SHAPE_PAD_ROWS),
+        yb: toY(e.childMaxY- (e.childMaxY-e.maxY)*Y_EXTENT_PROP + SHAPE_PAD_ROWS),
+        gx0: xs, gx1: Math.max(xe, xs + 1),
         alpha0: SHAPE_ALPHA_START, alpha1: SHAPE_ALPHA_END,
         colour: colourFor ? colourFor(n) : null,
-      });
+      };
+      nodeSwooshMap.set(n.id,shape)
+      shapes.push(shape)
     }
 
     // Stems inside a shape fade back towards the shape's node.
@@ -163,7 +177,8 @@ export const mccroneSwooshyStyle = {
       const parent = n.parentId != null ? nodeMap.get(n.parentId) : null;
       if (!parent) continue;
       if (!parent.isShapeNode) { rectStems.push(n); continue; }
-      const x0 = toX(parent.x), x1 = toX(n.x);
+      const underlaidSwoosh = nodeSwooshMap.get(n.parentId);
+      const x0 = underlaidSwoosh.xf, x1 = toX(n.x); // start at the flattening 
       if (Math.abs(x1 - x0) < MIN_FADE_PX) continue;
       stems.push({ x0, x1, y: toY(n.y), colour: colourFor ? colourFor(n) : null });
     }
@@ -177,7 +192,7 @@ export const mccroneSwooshyStyle = {
     branches.push({ kind: 'fadeLines', items: stems });
 
     return {
-      underlay: [{ kind: 'fadeShapes', trace: traceSwoosh, items: shapes }],
+      underlay: [{ kind: 'fadeShapes', trace: traceSwoosh(branchWidth), items: shapes }],
       branches,
     };
   },
