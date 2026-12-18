@@ -107,6 +107,10 @@ export const SETTINGS = [
   // ── Tree and branches ─────────────────────────────────────────────────────
   color('canvasBgColor', 'canvas-bg-color', { ...T, renderer: 'bgColor', set: 'setBgColor', effect: 'canvasBg', rtt: true }),
   range('rootStemPct',   'root-stem-pct-slider', { label: pct, effect: 'rootStem' }),
+  // Tree style.  A change re-lays-out the tree; the support annotation is with
+  // the other selects filled from the tree's annotations, below.
+  select('treeStyle',    'tree-style', { writer: 'treeStyle', effect: 'treeStyle' }),
+  range('treeStyleSupportThreshold', 'tree-style-threshold-slider', { label: (v) => (+v).toFixed(2), effect: 'treeStyle' }),
   color('branchColor',   'branch-color',    { ...T, set: 'setBranchColor' }),
   range('branchWidth',   'branch-width-slider', { ...T, set: 'setBranchWidth' }),
   range('elbowRadius',   'elbow-radius-slider', { ...T, effect: 'elbowRadius' }),
@@ -280,6 +284,7 @@ export const SETTINGS = [
   deferred('legendAnnotation3',     'legend-annotation-3'),
   deferred('legendAnnotation4',     'legend-annotation-4'),
   deferred('axisDateAnnotation',    'axis-date-annotation'),
+  deferred('treeStyleSupportAnnotation', 'tree-style-support', { renderer: 'treeStyleSupportAnnotation', effect: 'treeStyle' }),
 
   // ── Filter selects (filled from the filter list) ──────────────────────────
   ...[

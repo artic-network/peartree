@@ -27,6 +27,35 @@ export const GENERATED_SETTINGS_SCHEMA = [
     "default": "1"
   },
   {
+    "key": "treeStyle",
+    "label": "Style",
+    "group": "Tree",
+    "type": "select",
+    "options": [
+      {
+        "value": "rectangular",
+        "label": "Rectangular"
+      },
+      {
+        "value": "mccrone-sigmoid",
+        "label": "McCrone-Sigmoid"
+      }
+    ],
+    "desc": "How the tree is drawn. McCrone-Sigmoid needs a time tree with posterior support values.",
+    "default": "rectangular"
+  },
+  {
+    "key": "treeStyleSupportThreshold",
+    "label": "Threshold",
+    "group": "Tree",
+    "type": "number",
+    "min": 0,
+    "max": 1,
+    "step": 0.01,
+    "desc": "Nodes with support below this value are merged into their supported ancestor",
+    "default": "0.5"
+  },
+  {
     "key": "branchColor",
     "label": "Colour",
     "group": "Branches",
@@ -2026,6 +2055,15 @@ export const GENERATED_SETTINGS_SCHEMA = [
     "type": "text",
     "placeholder": "e.g. country",
     "desc": "Calibrate the axis to calendar dates using the selected annotation",
+    "default": ""
+  },
+  {
+    "key": "treeStyleSupportAnnotation",
+    "label": "Support",
+    "group": "Tree",
+    "type": "text",
+    "placeholder": "e.g. country",
+    "desc": "Annotation holding the posterior support of each node",
     "default": ""
   },
   {

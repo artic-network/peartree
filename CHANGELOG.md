@@ -22,6 +22,7 @@
 - **Collapse by** in the Collapsed Clades section collapses every clade whose tips all share the same value of a chosen discrete annotation. Clades collapsed by hand are kept, and remain when the option is turned off.
 - Clicking a collapsed clade selects all the tips hidden inside it, so the clade's node becomes the selected (MRCA) node: the selection count shows the number of tips, the tips are selected in the root-to-tip plot, and node commands such as Highlight apply to the clade. Cmd/Ctrl-click adds or removes its tips from the selection.
 - **Embedding API**: `applySettings` now accepts any saved setting, not only a fixed subset.
+- Add tree styles, chosen with a new **Style** control in the Tree panel. The first alternative to the rectangular tree is **McCrone-Sigmoid** (after JT McCrone's SARS-CoV-2 tree rendering), for time trees with posterior support: poorly supported nodes are merged into filled clade shapes, with tips and nested supported clades drawn inside on fading branches. The support annotation and threshold are adjustable. Supported in SVG and PNG export.
 
 ### Fixes
 
@@ -44,6 +45,7 @@
 ### Internal / maintenance
 
 - Add unit tests for mutation parsing, ordering, schema inference and rerooting to pearcore (`npm test` in `pearcore/`).
+- Branch drawing now goes through pluggable style modules in `peartree/js/tree-styles/`, sharing one draw list between the canvas renderer and SVG export.
 
 ## v1.3.3
 

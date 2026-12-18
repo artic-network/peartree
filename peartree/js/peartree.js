@@ -1,5 +1,7 @@
 import { parseNexus, parseNewick, graphToNewick, parseDelimited } from '@artic-network/pearcore/tree-io.js';
 import { computeLayoutFromGraph, graphVisibleTipCount, graphSubtreeHasHidden } from './tree-utils.js';
+import { computeStyledLayout, resolveStyle, listStyles, DEFAULT_TREE_STYLE,
+         supportAnnotationCandidates, defaultSupportAnnotation } from './tree-styles/index.js';
 import { fromNestedRoot, rerootOnGraph, reorderGraph, rotateNodeGraph, midpointRootGraph, temporalRootGraph, optimiseRootEdge, buildAnnotationSchema } from '@artic-network/pearcore/tree-graph.js';
 import { injectBuiltinStats, isNumericType, TreeCalibration, computeTemporalResiduals } from '@artic-network/pearcore/tree-graph.js';
 import { htmlEsc as _esc, downloadBlob as _downloadBlob, wireDropZone as _wireDropZone } from '@artic-network/pearcore/utils.js';
@@ -428,7 +430,11 @@ async function _initCore(root = document) {
     $,
     populateStyles: (typefaceKey, styleEl, current, withFollow) => _populateStyleSelect(typefaceKey, styleEl, current, withFollow),
     defaultStyle:   (typefaceKey) => TYPEFACES[typefaceKey]?.defaultStyle,
-    writers:        { branchShape: (el, v) => _setBranchShapeValue(el, v) },
+    writers:        {
+      branchShape: (el, v) => _setBranchShapeValue(el, v),
+      // A style this version does not have is ignored (the control keeps its value).
+      treeStyle:   (el, v) => { if ([...el.options].some((o) => o.value === v)) el.value = v; },
+    },
   });
   const selectedTipStrokeEl   = $('selected-tip-stroke');
   const selectedTipFillEl                = $('selected-tip-fill');
@@ -492,6 +498,9 @@ async function _initCore(root = document) {
   const nodeBarsExtraDetailEls = [2, 3, 4].map(n => $(`node-bars-${n}-detail`));
   const legendDetailEl      = $('legend-detail');
   const axisDetailEl        = $('axis-detail');
+  const treeStyleEl          = $('tree-style');
+  const treeStyleSupportEl   = $('tree-style-support');
+  const treeStyleThresholdSlider = $('tree-style-threshold-slider');
   // Animation policy is not user-adjustable from the palette; keep values in state.
   // Whether, and up to what tree size, to animate comes from the UI config.
   let introAnimationSetting = DEFAULT_SETTINGS.introAnimation;
@@ -1369,6 +1378,8 @@ async function _initCore(root = document) {
     const collapsedRowsBefore = _collapsedRowsKey();
     settings.applyDefaults(DEFAULT_SETTINGS);
     _syncCollapsedShapeRows();
+    // Back to the default tree style and threshold: re-lay out if either changed.
+    if (_treeStyleStale()) _applyTreeStyleChange();
 
     // Reset colour-by dropdowns, legend, and axis controls.
     tipColourBy.value        = '';
@@ -1466,6 +1477,116 @@ async function _initCore(root = document) {
       // Spacing (circle / square / triangle): rows per clade sized from its shape.
       collapsedCladeRowsFor: renderer?.collapsedRowsResolver?.() ?? null,
     };
+  }
+
+  // ── Tree style ───────────────────────────────────────────────────────────
+
+  // The style and its threshold are rows of the settings table, which reads,
+  // restores and resets them; the support annotation is filled from the tree
+  // (_syncTreeStyleUI).
+
+  /** Tree-style settings as read from the Tree panel. */
+  function _treeStyleOptions() {
+    const t = parseFloat(treeStyleThresholdSlider?.value);
+    return {
+      styleId:    treeStyleEl?.value || DEFAULT_TREE_STYLE,
+      supportKey: treeStyleSupportEl?.value || '',
+      threshold:  Number.isFinite(t) ? t : 0.5,
+    };
+  }
+
+  /** True when the Tree panel's style settings are not the ones the renderer last laid out with. */
+  function _treeStyleStale() {
+    const want = _treeStyleOptions(), have = renderer?.treeStyleOptions();
+    return !have || want.styleId !== have.styleId || want.supportKey !== have.supportKey || want.threshold !== have.threshold;
+  }
+
+  /** Layout of the current view as the active tree style wants it. */
+  function _computeLayout(rootId = renderer._viewSubtreeRootId) {
+    return computeStyledLayout(graph, rootId, _layoutOptions(), _treeStyleOptions());
+  }
+
+  /** Feature flags of the tree style in effect (rectangular if the tree doesn't qualify). */
+  function _treeStyleCaps() {
+    return resolveStyle(graph, _treeStyleOptions()).capabilities;
+  }
+
+  /**
+   * Bring the tree-style controls in line with the loaded tree: fill the
+   * support-annotation list, disable styles the tree doesn't qualify for
+   * (falling back to rectangular), and show the style's own rows.
+   * @param {object|null} saved  settings to restore the support annotation from
+   */
+  function _syncTreeStyleUI(saved = null) {
+    if (!treeStyleEl) return;
+    const schema = graph?.annotationSchema;
+    if (treeStyleSupportEl) {
+      const want  = saved?.treeStyleSupportAnnotation || treeStyleSupportEl.value;
+      const cands = supportAnnotationCandidates(schema);
+      treeStyleSupportEl.replaceChildren();
+      for (const name of (cands.length ? cands : [''])) {
+        const opt = document.createElement('option');
+        opt.value = name;
+        opt.textContent = name ? (schema.get(name)?.label ?? name) : '(none)';
+        treeStyleSupportEl.appendChild(opt);
+      }
+      treeStyleSupportEl.value = cands.includes(want) ? want : defaultSupportAnnotation(schema);
+    }
+    for (const style of listStyles()) {
+      const opt = [...treeStyleEl.options].find(o => o.value === style.id);
+      if (opt) opt.disabled = !!graph && !style.isAvailable(graph);
+    }
+    if (!treeStyleEl.selectedOptions[0] || treeStyleEl.selectedOptions[0].disabled) {
+      treeStyleEl.value = DEFAULT_TREE_STYLE;
+    }
+    const needsSupport = treeStyleEl.value !== DEFAULT_TREE_STYLE;
+    for (const id of ['tree-style-support-row', 'tree-style-threshold-row']) {
+      const row = $(id);
+      if (row) row.style.display = needsSupport ? '' : 'none';
+    }
+  }
+
+  /**
+   * Disable what the active tree style cannot show: clade collapsing, clade
+   * highlights and branch-selection mode.  Their state is kept, just not used.
+   */
+  function _applyTreeStyleGates() {
+    const caps = _treeStyleCaps();
+    for (const [id, ok] of [['collapsed-clades-section', caps.collapse], ['clade-highlights-section', caps.highlights]]) {
+      const sec = $(id);
+      if (!sec) continue;
+      sec.classList.toggle('pt-section-unavailable', !ok);
+      for (const child of sec.children) if (child.tagName !== 'H3') child.inert = !ok;
+    }
+    const btnBranches = $('btn-mode-branches');
+    if (btnBranches && graph) btnBranches.disabled = !caps.branchMode;
+    if (!caps.branchMode && renderer?._mode === 'branches') {
+      renderer.setMode('nodes');
+      $('btn-mode-nodes')?.classList.add('active');
+      btnBranches?.classList.remove('active');
+    }
+    // Re-evaluate the selection-dependent commands under the new capabilities.
+    renderer?._onNodeSelectChange?.(renderer._selectedTipIds.size > 0 || !!renderer._mrcaNodeId);
+  }
+
+  /** Re-lay out and redraw after any tree-style control changes. */
+  function _applyTreeStyleChange() {
+    _syncTreeStyleUI();
+    if (renderer && graph) {
+      renderer.setSettings(_buildRendererSettings());
+      // Branch selections hold layout-node references that the new layout replaces.
+      renderer._branchSelectNode = null;
+      renderer._branchSelectX    = null;
+      renderer._branchHoverNode  = null;
+      renderer._branchHoverX     = null;
+      const layout = _computeLayout();
+      // Tip rows change when collapsed clades come or go with the style;
+      // setDataAnimated re-seats the view at the same zoom.
+      renderer.setDataAnimated(layout.nodes, layout.nodeMap, layout.maxX, layout.maxY);
+      renderer._updateMRCA();
+      _applyTreeStyleGates();
+    }
+    saveSettings();
   }
 
   const _isTipNameValue = (value) => value === 'name' || value === 'names';
@@ -3717,6 +3838,7 @@ async function _initCore(root = document) {
         el.value = [...el.options].some(o => o.value === prev) ? prev : 'off';
       }
     }
+    _syncTreeStyleUI();
     // Node label show: first option is '' (none); then all node annotations.
     {
       const prev = nodeLabelShowEl.value;
@@ -4072,7 +4194,9 @@ async function _initCore(root = document) {
       _cachedMidpoint = null;
       // Compute layout early so injectBuiltinStats() has maxX/maxY/node array
       // before the dropdowns are populated.
-      const layout = computeLayoutFromGraph(graph, null, _layoutOptions());
+      // Always rectangular: tree-style availability isn't known until the time-tree
+      // state and annotation dropdowns below are resolved.
+      let layout = computeLayoutFromGraph(graph, null, _layoutOptions());
       graph.isTimeTree = _inferTreeTimeState(layout, graph.annotationSchema, graph.root?.annotations);
       const hasRootAnnotations = !!graph.root && Object.keys(graph.root.annotations || {}).length > 0;
       graph.isRooted = !!graph.isRooted || hasRootAnnotations || graph.isTimeTree;
@@ -4405,6 +4529,7 @@ async function _initCore(root = document) {
         });
       }
       nodeLabelShowEl.value = _hasOpt(nodeLabelShowEl, _eff.nodeLabelAnnotation) ? _eff.nodeLabelAnnotation : '';
+      _syncTreeStyleUI(_eff);
       branchLabelShowEl.value = _hasOpt(branchLabelShowEl, _eff.branchLabelAnnotation) ? _eff.branchLabelAnnotation : '';
       if (nodeLabelColourBy)   nodeLabelColourBy.value   = _hasOpt(nodeLabelColourBy,   _eff.nodeLabelColourBy)   ? _eff.nodeLabelColourBy   : '';
       if (branchLabelColourBy) branchLabelColourBy.value = _hasOpt(branchLabelColourBy, _eff.branchLabelColourBy) ? _eff.branchLabelColourBy : '';
@@ -4506,6 +4631,8 @@ async function _initCore(root = document) {
       _updateConfigureBtn(legend3ConfigureRow, legend3AnnotEl?.value);
       _updateConfigureBtn(legend4ConfigureRow, legend4AnnotEl?.value);
       applyLegend();   // rebuild legend with new data (may clear it)
+      // A non-rectangular tree style replaces the early layout with its own.
+      if (resolveStyle(graph, _treeStyleOptions()).id !== DEFAULT_TREE_STYLE) layout = _computeLayout(null);
       renderer.setData(layout.nodes, layout.nodeMap, layout.maxX, layout.maxY);
       requestAnimationFrame(() => requestAnimationFrame(_requestRendererResize));
       // setData() does not fire _onLayoutChange (unlike setDataAnimated), so
@@ -4729,6 +4856,7 @@ async function _initCore(root = document) {
       const _restoredMode = renderer._mode;
       $('btn-mode-nodes')   ?.classList.toggle('active', _restoredMode === 'nodes');
       $('btn-mode-branches')?.classList.toggle('active', _restoredMode === 'branches');
+      _applyTreeStyleGates();
 
       _syncControlVisibility();
       // Notify any programmatic callers that a tree is now loaded and ready.
@@ -4767,7 +4895,7 @@ async function _initCore(root = document) {
     const anchorId  = isZoomed ? renderer.nodeIdAtViewportCenter() : null;
 
     reorderGraph(graph, ascending);
-    const layout = computeLayoutFromGraph(graph, renderer._viewSubtreeRootId, _layoutOptions());
+    const layout = _computeLayout();
     renderer.setDataAnimated(layout.nodes, layout.nodeMap, layout.maxX, layout.maxY);
 
     if (isZoomed && anchorId) {
@@ -4829,7 +4957,7 @@ async function _initCore(root = document) {
     if (renderer._onBranchSelectChange) renderer._onBranchSelectChange(false);
     if (renderer._onNodeSelectChange)   renderer._onNodeSelectChange(false);
     $('btn-reroot') && ($('btn-reroot').disabled = true);
-    const layout = computeLayoutFromGraph(graph, null, _layoutOptions());
+    const layout = _computeLayout(null);
     renderer.setDataCrossfade(layout.nodes, layout.nodeMap, layout.maxX, layout.maxY);
     dataTableRenderer?.setTips(layout.nodes.filter(n => n.isTip));
     rttChart?.notifyLayoutChange?.();
@@ -5107,8 +5235,9 @@ async function _initCore(root = document) {
       commands.setEnabled('tree-expand-clade',   canExpand());
       commands.setEnabled('tree-paint',       hasSelection);
       const hasMrca = !!renderer._mrcaNodeId;
-      commands.setEnabled('tree-highlight-clade',  hasMrca);
-      commands.setEnabled('tree-clear-highlights', renderer._cladeHighlights.size > 0);
+      const canHighlight = _treeStyleCaps().highlights;
+      commands.setEnabled('tree-highlight-clade',  canHighlight && hasMrca);
+      commands.setEnabled('tree-clear-highlights', canHighlight && renderer._cladeHighlights.size > 0);
       // Update status-bar selection count for canvas-click selections.
       // Filter-driven selections update it directly in filterControl.
       if (!filterControl?.getInputValue()?.trim()) {
@@ -5164,7 +5293,7 @@ async function _initCore(root = document) {
       btnOrderDesc?.classList.remove('active');
 
       // Recompute layout and animate.
-      const layout = computeLayoutFromGraph(graph, renderer._viewSubtreeRootId, _layoutOptions());
+      const layout = _computeLayout();
       renderer.setDataAnimated(layout.nodes, layout.nodeMap, layout.maxX, layout.maxY);
 
       saveSettings();
@@ -5324,7 +5453,7 @@ async function _initCore(root = document) {
       currentOrder = null;
       btnOrderAsc ?.classList.remove('active');
       btnOrderDesc?.classList.remove('active');
-      const layout = computeLayoutFromGraph(graph, renderer._viewSubtreeRootId, _layoutOptions());
+      const layout = _computeLayout();
       renderer.setDataAnimated(layout.nodes, layout.nodeMap, layout.maxX, layout.maxY);
       _seedRootShiftAnimation(oldRoot, oldNodeMap, layout.nodes, 'in');
       _restoreViewAfterLayoutChange(wasInFitLabels, prevMinScaleY, prevTargetScaleY, prevTargetOffsetY);
@@ -5411,7 +5540,7 @@ async function _initCore(root = document) {
       const prevTargetScaleY  = renderer._targetScaleY;
       const prevTargetOffsetY = renderer._targetOffsetY;
 
-      const layout = computeLayoutFromGraph(graph, renderer._viewSubtreeRootId, _layoutOptions());
+      const layout = _computeLayout();
       renderer.setDataAnimated(layout.nodes, layout.nodeMap, layout.maxX, layout.maxY);
 
       // Select the newly-revealed tips so the user can see which were unhidden.
@@ -5437,7 +5566,7 @@ async function _initCore(root = document) {
     const btnExpandClade   = $('btn-expand-clade');
 
     function canCollapse() {
-      if (!graph) return false;
+      if (!graph || !_treeStyleCaps().collapse) return false;
       // Need a selected internal MRCA that isn't already collapsed.
       const nodeId = renderer._mrcaNodeId ?? _selectedNodeId();
       if (!nodeId) return false;
@@ -5483,7 +5612,7 @@ async function _initCore(root = document) {
     }
 
     function canExpand() {
-      if (!graph || !graph.collapsedCladeIds.size) return false;
+      if (!graph || !graph.collapsedCladeIds.size || !_treeStyleCaps().collapse) return false;
       const rootId = _effectiveRootId();
       if (!rootId) return false;
       return _firstLevelCollapsedUnder(rootId).length > 0;
@@ -5534,7 +5663,7 @@ async function _initCore(root = document) {
       renderer._selectedTipIds.clear();
       renderer._mrcaNodeId = null;
 
-      const layout = computeLayoutFromGraph(graph, renderer._viewSubtreeRootId, _layoutOptions());
+      const layout = _computeLayout();
       renderer.setDataAnimated(layout.nodes, layout.nodeMap, layout.maxX, layout.maxY);
       // If annotation-based colouring is active, colour the newly added clade.
       if (collapsedCladeColourByEl?.value && collapsedCladeColourByEl.value !== 'user_colour') {
@@ -5549,7 +5678,7 @@ async function _initCore(root = document) {
     }
 
     function applyExpand(nodeId) {
-      if (!graph) return;
+      if (!graph || !_treeStyleCaps().collapse) return;
       // Capture explicit selection (MRCA or single tip) before clearing.
       // _selectedNodeId() returns null when nothing/multi-tip selected,
       // so this is non-null only when the user had something meaningfully selected.
@@ -5582,7 +5711,7 @@ async function _initCore(root = document) {
       renderer._selectedTipIds.clear();
       renderer._mrcaNodeId = null;
 
-      const layout = computeLayoutFromGraph(graph, renderer._viewSubtreeRootId, _layoutOptions());
+      const layout = _computeLayout();
       renderer.setDataAnimated(layout.nodes, layout.nodeMap, layout.maxX, layout.maxY);
       // Restore the previously selected node if there was an explicit selection
       // and the node still exists in the new layout.
@@ -5681,7 +5810,7 @@ async function _initCore(root = document) {
       renderer._selectedTipIds.clear();
       renderer._mrcaNodeId = null;
 
-      const layout = computeLayoutFromGraph(graph, renderer._viewSubtreeRootId, _layoutOptions());
+      const layout = _computeLayout();
       renderer.setDataAnimated(layout.nodes, layout.nodeMap, layout.maxX, layout.maxY);
       if (collapsedCladeColourByEl?.value && collapsedCladeColourByEl.value !== 'user_colour') {
         _recolourAllCollapsed();
@@ -5831,7 +5960,7 @@ async function _initCore(root = document) {
 
     btnHighlightClade?.addEventListener('click', () => {
       const nodeId = renderer._mrcaNodeId;
-      if (!nodeId) return;
+      if (!nodeId || !_treeStyleCaps().highlights) return;
       // Same behaviour as painting: the highlight takes the toolbar colour and
       // Colour by switches to User Colour.  Existing highlights keep their colours.
       const colour = paintColourPickerEl.value;
@@ -5847,6 +5976,7 @@ async function _initCore(root = document) {
     });
 
     btnClearHighlights?.addEventListener('click', async () => {
+      if (!_treeStyleCaps().highlights) return;
       const mrcaId = renderer._mrcaNodeId;
 
       // Case 1: specific highlighted node selected — remove without confirm
@@ -5882,7 +6012,7 @@ async function _initCore(root = document) {
 
     btnPaintHighlight?.addEventListener('click', () => {
       const nodeId = renderer._mrcaNodeId;
-      if (!nodeId || !renderer._cladeHighlights.has(nodeId)) return;
+      if (!nodeId || !renderer._cladeHighlights.has(nodeId) || !_treeStyleCaps().highlights) return;
       if (cladeHighlightColourByEl) {
         cladeHighlightColourByEl.value = 'user_colour';
         _updateConfigureBtn(cladeHighlightConfigureRow, cladeHighlightColourByEl.value);
@@ -5917,6 +6047,7 @@ async function _initCore(root = document) {
     const btnModeNodes    = $('btn-mode-nodes');
     const btnModeBranches = $('btn-mode-branches');
     const applyMode = (mode) => {
+      if (mode === 'branches' && !_treeStyleCaps().branchMode) mode = 'nodes';
       renderer.setMode(mode);
       btnModeNodes?.classList.toggle('active',    mode === 'nodes');
       btnModeBranches?.classList.toggle('active', mode === 'branches');
@@ -6533,6 +6664,8 @@ async function _initCore(root = document) {
         renderer._updateScaleX();
         renderer._dirty = true;
       },
+      // A select reports each change twice ('input', then 'change'): re-lay out once.
+      treeStyle:           () => { if (_treeStyleStale()) _applyTreeStyleChange(); },
       collapsedShape:      () => {
         _syncCollapsedShapeRows();
         // Span applies only to clade triangles, so the row heights can change with the shape.
@@ -7234,7 +7367,7 @@ async function _initCore(root = document) {
     // step (no animation) so dragging the slider rescales the tree smoothly; the
     // renderer keeps the same zoom relative to fully zoomed out.
     const wasInFitLabels = renderer._fitLabelsMode;
-    const layout = computeLayoutFromGraph(graph, renderer._viewSubtreeRootId, _layoutOptions());
+    const layout = _computeLayout();
     renderer.setDataAnimated(layout.nodes, layout.nodeMap, layout.maxX, layout.maxY, { immediate: true });
     if (wasInFitLabels) renderer.fitLabels();
   }
@@ -7577,6 +7710,13 @@ async function _initCore(root = document) {
     if (s.nodeLabelColourBy   != null && nodeLabelColourBy)   { nodeLabelColourBy.value   = s.nodeLabelColourBy;   renderer?.setNodeLabelColourBy(s.nodeLabelColourBy || null); }
     if (s.branchLabelColourBy != null && branchLabelColourBy) { branchLabelColourBy.value = s.branchLabelColourBy; renderer?.setBranchLabelColourBy(s.branchLabelColourBy || null); }
     if (s.legendTextColor != null) legendRenderer?.setTextColor?.(s.legendTextColor);
+
+    // Tree style: the style and threshold were written by settings.apply() above;
+    // the support annotation is restored here, then the tree is re-laid-out.
+    if (s.treeStyle != null || s.treeStyleSupportAnnotation != null || s.treeStyleSupportThreshold != null) {
+      _syncTreeStyleUI(s);
+      _applyTreeStyleChange();
+    }
 
     // Push updated DOM values to the renderer and persist.
     if (renderer) renderer.setSettings(_buildRendererSettings());

@@ -223,6 +223,9 @@ This file is generated from the code by `npm run docs:settings`. Do not edit it 
 | `tipShapeHaloSize` | number (0..8, step undefined) | `1` | Background halo width around each tip circle |
 | `tipShapesFilter` | filter id, or null for none | `null` | Only draw tip shapes on tips that pass this filter |
 | `tipShapeSize` | number (0..24, step undefined) | `3` | Radius of the circle drawn at each tip node |
+| `treeStyle` | 'rectangular' \| 'mccrone-sigmoid' | `rectangular` | How the tree is drawn. McCrone-Sigmoid needs a time tree with posterior support values. |
+| `treeStyleSupportAnnotation` | '' \| <annotation-key> | `""` | Annotation holding the posterior support of each node |
+| `treeStyleSupportThreshold` | number (0..1, step 0.01) | `0.5` | Nodes with support below this value are merged into their supported ancestor |
 | `typeface` | 'Monospace' \| 'Sans-serif' \| 'Serif' \| 'Courier New' \| 'Helvetica' \| 'Helvetica Neue' \| 'Georgia' \| 'Times New Roman' \| 'System UI' \| 'Menlo' | `Monospace` | Default typeface used throughout the tree (overridable per section) |
 | `typefaceStyle` | a style of the typeface (e.g. 'Regular') | `Regular` | Default font style used throughout the tree |
 

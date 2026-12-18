@@ -118,6 +118,9 @@ The lists below are a quick grouped view.
 ## Core settings keys (`DEFAULT_SETTINGS`)
 
 - `rootStemPct`
+- `treeStyle`
+- `treeStyleSupportAnnotation`
+- `treeStyleSupportThreshold`
 - `paddingLeft`
 - `paddingRight`
 - `paddingTop`
