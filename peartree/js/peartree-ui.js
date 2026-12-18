@@ -54,9 +54,9 @@ function _sectionTree() {
         id: 'tree-style',
         options: [
           { value: 'rectangular', label: 'Rectangular', selected: true },
-          { value: 'mccrone-swooshy', label: 'McCrone Swooshy' },
+          { value: 'mccrone-sigmoid', label: 'McCrone-Sigmoid' },
         ],
-        title: 'How the tree is drawn. McCrone Swooshy needs a time tree with posterior support values.',
+        title: 'How the tree is drawn. McCrone-Sigmoid needs a time tree with posterior support values.',
         label: 'Style',
         labelIcon: 'bi bi-bezier2 form-label-sm',
       },

@@ -1,4 +1,4 @@
-// "McCrone Swooshy" tree style, after JT McCrone's figtreejs-react rendering
+// "McCrone-Sigmoid" tree style, after JT McCrone's figtreejs-react rendering
 // (https://jtmccr1.github.io/sars2/).
 //
 // For time trees with posterior support.  Internal nodes whose support is
@@ -63,9 +63,9 @@ export function traceSwoosh(start_width=SHAPE_START_PX){
   }
 } 
 
-export const mccroneSwooshyStyle = {
-  id: 'mccrone-swooshy',
-  label: 'McCrone Swooshy',
+export const mccroneSigmoidStyle = {
+  id: 'mccrone-sigmoid',
+  label: 'McCrone-Sigmoid',
   capabilities: { collapse: false, highlights: false, branchMode: false },
 
   /** Needs a time tree carrying at least one support-like node annotation. */

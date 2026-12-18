@@ -12,14 +12,14 @@
 
 import { computeLayoutFromGraph } from '../tree-utils.js';
 import { rectangularStyle } from './rectangular.js';
-import { mccroneSwooshyStyle } from './mccrone-swooshy.js';
+import { mccroneSigmoidStyle } from './mccrone-sigmoid.js';
 
-export { supportAnnotationCandidates, defaultSupportAnnotation } from './mccrone-swooshy.js';
+export { supportAnnotationCandidates, defaultSupportAnnotation } from './mccrone-sigmoid.js';
 export { paintCanvas, paintSvg, makeSvgPath } from './draw-list.js';
 
 export const DEFAULT_TREE_STYLE = rectangularStyle.id;
 
-const STYLES = new Map([rectangularStyle, mccroneSwooshyStyle].map(s => [s.id, s]));
+const STYLES = new Map([rectangularStyle, mccroneSigmoidStyle].map(s => [s.id, s]));
 
 export function listStyles() { return [...STYLES.values()]; }
 

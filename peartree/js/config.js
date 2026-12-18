@@ -161,7 +161,7 @@ export const REQUIRED_THEME_KEYS = [
 export const DEFAULT_SETTINGS = {
   // ── Tree ────────────────────────────────────────────────────────────────────────────
   rootStemPct:    '1',    // whole-tree root-stem length as % of tree age (0–20)
-  treeStyle:                  'rectangular', // 'rectangular' | 'mccrone-swooshy'
+  treeStyle:                  'rectangular', // 'rectangular' | 'mccrone-sigmoid'
   treeStyleSupportAnnotation: '',     // node annotation holding posterior support ('' = auto)
   treeStyleSupportThreshold:  '0.5',  // nodes below this support are merged into their ancestor
   // Axis canvas vertical spacing (px) — gap above the baseline line

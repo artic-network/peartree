@@ -101,16 +101,16 @@ export const SETTINGS_SCHEMA = [
     type: 'select',
     options: [
       { value: 'rectangular', label: 'Rectangular' },
-      { value: 'mccrone-swooshy', label: 'McCrone Swooshy' },
+      { value: 'mccrone-sigmoid', label: 'McCrone-Sigmoid' },
     ],
-    desc: 'How the tree is drawn. "mccrone-swooshy" merges poorly supported nodes into filled clade shapes; it needs a time tree with posterior support and otherwise falls back to rectangular.',
+    desc: 'How the tree is drawn. "mccrone-sigmoid" merges poorly supported nodes into filled clade shapes; it needs a time tree with posterior support and otherwise falls back to rectangular.',
   },
   {
     key: 'treeStyleSupportAnnotation',
     label: 'Tree style support annotation',
     group: 'Tree',
     type: 'text',
-    desc: 'Node annotation holding posterior support, used by the McCrone Swooshy style (empty = "posterior" if present).',
+    desc: 'Node annotation holding posterior support, used by the McCrone-Sigmoid style (empty = "posterior" if present).',
   },
   {
     key: 'treeStyleSupportThreshold',
@@ -118,7 +118,7 @@ export const SETTINGS_SCHEMA = [
     group: 'Tree',
     type: 'number',
     min: 0, max: 1, step: 0.01,
-    desc: 'McCrone Swooshy: internal nodes with support below this value are merged into their nearest supported ancestor.',
+    desc: 'McCrone-Sigmoid: internal nodes with support below this value are merged into their nearest supported ancestor.',
   },
   {
     key: 'rootStemPct',

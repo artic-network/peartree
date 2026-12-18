@@ -4,7 +4,7 @@
 
 ### Features
 
-- Add tree styles, chosen with a new **Style** control in the Tree panel. The first alternative to the rectangular tree is **McCrone Swooshy** (after JT McCrone's SARS-CoV-2 tree rendering), for time trees with posterior support: poorly supported nodes are merged into filled clade shapes, with tips and nested supported clades drawn inside on fading branches. The support annotation and threshold are adjustable. Supported in SVG and PNG export.
+- Add tree styles, chosen with a new **Style** control in the Tree panel. The first alternative to the rectangular tree is **McCrone-Sigmoid** (after JT McCrone's SARS-CoV-2 tree rendering), for time trees with posterior support: poorly supported nodes are merged into filled clade shapes, with tips and nested supported clades drawn inside on fading branches. The support annotation and threshold are adjustable. Supported in SVG and PNG export.
 
 ### Internal / maintenance
 

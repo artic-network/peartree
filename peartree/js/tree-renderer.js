@@ -4536,7 +4536,7 @@ export class TreeRenderer {
       yWorldMax,
       rootNode,
       rootStubLength,
-      branchWidth: this.branchWidth, // added here so swooshy trees can set their starting width to match the branches
+      branchWidth: this.branchWidth, // added here so McCrone-Sigmoid trees can set their starting width to match the branches
       colourFor: hasColourBy ? (node => this._branchColourForNode(node)) : null,
     });
   }
