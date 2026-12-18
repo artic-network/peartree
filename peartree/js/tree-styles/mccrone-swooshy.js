@@ -12,13 +12,13 @@ import { rectangularBranchOps } from './rectangular.js';
 
 // ── Tunables ────────────────────────────────────────────────────────────────
 const SHAPE_PAD_ROWS    = 0.4;  // vertical padding beyond the outermost tips (rows)
-const SHAPE_PAD_X    = 1.0;  // horizontal padding beyond the nearest tip (pixels)
+const SHAPE_EXTENT_PROP    = 0.5;  // extent of flatt part of swoosh. 0 is nearest child 1.0 is farthest child
 const SHAPE_START_PX    = 2;    // height of the shape where it leaves its node
 const SHAPE_ALPHA_START = 0.85; // fill opacity at the node
 const SHAPE_ALPHA_END   = 0;    // fill opacity where the swoosh flattens out
 const SHAPE_FLATTEN_PROP = 0.5 // The swoosh flattens this far between the node and its nearest child
 const MIN_FADE_PX       = 0.5;  // stems shorter than this are not drawn
-const INCLUDE_ALL_DESCENDANTS = true; // should the swoosh's Y extend to cover all descendants. false=> just it's children
+const INCLUDE_ALL_DESCENDANTS = false; // should the swoosh's Y extend to cover all descendants. false=> just it's children
 
 /** Annotations that can act as node support: node-borne proportions/percentages. */
 export function supportAnnotationCandidates(schema) {
@@ -131,13 +131,15 @@ export const mccroneSwooshyStyle = {
     for (let i = nodes.length - 1; i >= 0; i--) {
       const n = nodes[i];
       let e = ext.get(n.id);
-      if (!e) ext.set(n.id, e = { minY: n.y, maxY: n.y, nearX: Infinity });
+      if (!e) ext.set(n.id, e = { minY: n.y, maxY: n.y, nearX: Infinity }); // tips
       if (n.parentId == null) continue;
       let pe = ext.get(n.parentId);
-      if (!pe) ext.set(n.parentId, pe = { minY: Infinity, maxY: -Infinity, nearX: Infinity });
-      if (e.minY < pe.minY) pe.minY = e.minY;
-      if (e.maxY > pe.maxY) pe.maxY = e.maxY;
+      if (!pe) ext.set(n.parentId, pe = { minY: Infinity, maxY: -Infinity, nearX: Infinity, farX:-Infinity});
+      const [minY,maxY] = INCLUDE_ALL_DESCENDANTS? [e.minY,e.maxY]:[n.y,n.y]
+      if (minY < pe.minY) pe.minY = minY;
+      if (maxY > pe.maxY) pe.maxY = maxY;
       if (n.x < pe.nearX) pe.nearX = n.x;
+      if (n.x > pe.farX) pe.farX = n.x;
     }
 
     // Shapes: ancestors first (pre-order) so nested clades composite on top.
@@ -146,12 +148,13 @@ export const mccroneSwooshyStyle = {
     for (const n of nodes) {
       if (!n.isShapeNode) continue;
       const e = ext.get(n.id);
-      if (!e || !isFinite(e.nearX)) continue;
+      if (!e || !isFinite(e.nearX)||!isFinite(e.farX)) continue;
       if (e.maxY + SHAPE_PAD_ROWS < yWorldMin || e.minY - SHAPE_PAD_ROWS > yWorldMax) continue;
       const xs = toX(n.x);
       const xf = Math.max(xs+(toX(e.nearX)-xs)*SHAPE_FLATTEN_PROP, xs); 
       //xf where it flattens currently SHAPE_FLAT *nearest child. 
-      const xe = toX(e.nearX)+SHAPE_PAD_X; // extent of the swoosh. 
+      // extent of the swoosh. 
+      const xe = toX((e.nearX+e.farX)*SHAPE_EXTENT_PROP); 
       const shape={
         xs, ys: toY(n.y), xf,xe,
         yt: toY(e.minY - SHAPE_PAD_ROWS),
